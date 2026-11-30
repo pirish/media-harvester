@@ -1,0 +1,743 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester Core Platform API
+  version: 0.1.0
+  description: >
+    Versioned REST & SSE contract for Feature 001 (Core Platform & Composable Instance Runtime).
+    Media-specific routes under /api/v1/{media_type}/... are mounted strictly when that media
+    type is listed in enabled_media_types; disabled media types return 404 Not Found.
+servers:
+  - url: /api/v1
+    description: Instance API v1 base path
+
+security:
+  - ApiKeyAuth: []
+  - SessionCookieAuth: []
+  - BasicAuth: []
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+    SessionCookieAuth:
+      type: apiKey
+      in: cookie
+      name: mh_session
+    BasicAuth:
+      type: http
+      scheme: basic
+
+  schemas:
+    MediaType:
+      type: string
+      enum: [movies, audiobooks, tv, music, books]
+
+    Role:
+      type: string
+      enum: [admin, curator, readonly]
+
+    WorkspaceDescriptor:
+      type: object
+      required: [media_type, display_name, icon, accent_color, accent_name, route_prefix, settings_scope, workspace_path]
+      properties:
+        media_type:
+          $ref: '#/components/schemas/MediaType'
+        display_name:
+          type: string
+        icon:
+          type: string
+        accent_color:
+          type: string
+        accent_name:
+          type: string
+        route_prefix:
+          type: string
+        settings_scope:
+          type: string
+        workspace_path:
+          type: string
+
+    PrincipalSummary:
+      type: object
+      required: [authenticated, role, allowed_media_types]
+      properties:
+        authenticated:
+          type: boolean
+        user_id:
+          type: [string, 'null']
+        username:
+          type: [string, 'null']
+        auth_source:
+          type: [string, 'null']
+          enum: [local, oidc, external, api_key, anonymous, null]
+        role:
+          type: [string, 'null']
+          enum: [admin, curator, readonly, null]
+        allowed_media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+
+    BootstrapResponse:
+      type: object
+      required: [instance_id, instance_name, instance_mode, auth_mode, rbac_enabled, setup_required, oidc_enabled, local_admin_fallback_enabled, enabled_media_types, workspaces, principal]
+      properties:
+        instance_id:
+          type: string
+        instance_name:
+          type: string
+        instance_mode:
+          type: string
+          enum: [single, multi]
+        auth_mode:
+          type: string
+          enum: [forms, basic, external, none, oidc]
+        rbac_enabled:
+          type: boolean
+        setup_required:
+          type: boolean
+        oidc_enabled:
+          type: boolean
+        local_admin_fallback_enabled:
+          type: boolean
+        enabled_media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+        workspaces:
+          type: array
+          description: Filtered to workspaces permitted for the current principal when RBAC is enabled
+          items:
+            $ref: '#/components/schemas/WorkspaceDescriptor'
+        principal:
+          $ref: '#/components/schemas/PrincipalSummary'
+
+    SystemStatusResponse:
+      type: object
+      required: [instance_id, instance_name, version, instance_mode, process_role, enabled_media_types, database_dialect, db_schema, task_queue_backend, auth_mode, rbac_enabled, uptime_seconds, health_summary]
+      properties:
+        instance_id:
+          type: string
+        instance_name:
+          type: string
+        version:
+          type: string
+        instance_mode:
+          type: string
+          enum: [single, multi]
+        process_role:
+          type: string
+          enum: [all, web, worker]
+        enabled_media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+        database_dialect:
+          type: string
+          enum: [sqlite, postgresql]
+        db_schema:
+          type: [string, 'null']
+        task_queue_backend:
+          type: string
+        auth_mode:
+          type: string
+        rbac_enabled:
+          type: boolean
+        uptime_seconds:
+          type: number
+        health_summary:
+          type: string
+          enum: [ok, warning, error]
+
+    HealthCheckItem:
+      type: object
+      required: [check_key, source, media_type, severity, code, message, remediation, checked_at]
+      properties:
+        check_key:
+          type: string
+        source:
+          type: string
+        media_type:
+          type: string
+        severity:
+          type: string
+          enum: [ok, warning, error]
+        code:
+          type: string
+        message:
+          type: string
+        remediation:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+
+    ScopedSettingItem:
+      type: object
+      required: [scope, key, is_secret, has_value, updated_at]
+      properties:
+        scope:
+          type: string
+        key:
+          type: string
+        value:
+          description: Always null when is_secret is true
+        is_secret:
+          type: boolean
+        has_value:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+
+    ScopedSettingUpsert:
+      type: object
+      required: [key, value]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          maxLength: 128
+        value: {}
+        is_secret:
+          type: boolean
+          default: false
+
+    ScheduledTaskItem:
+      type: object
+      required: [task_key, display_name, media_type, singleton, enabled, max_attempts]
+      properties:
+        task_key:
+          type: string
+        display_name:
+          type: string
+        media_type:
+          type: string
+        interval_seconds:
+          type: [integer, 'null']
+        singleton:
+          type: boolean
+        enabled:
+          type: boolean
+        max_attempts:
+          type: integer
+        next_run_at:
+          type: [string, 'null']
+          format: date-time
+        last_run_at:
+          type: [string, 'null']
+          format: date-time
+
+    TaskRunItem:
+      type: object
+      required: [run_id, task_key, media_type, trigger_source, attempt, max_attempts, status, correlation_id, created_at]
+      properties:
+        run_id:
+          type: string
+        task_key:
+          type: string
+        media_type:
+          type: string
+        trigger_source:
+          type: string
+          enum: [scheduled, manual, retry]
+        attempt:
+          type: integer
+        max_attempts:
+          type: integer
+        status:
+          type: string
+          enum: [queued, running, succeeded, interrupted, failed, canceled]
+        worker_id:
+          type: [string, 'null']
+        lease_expires_at:
+          type: [string, 'null']
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        duration_ms:
+          type: [integer, 'null']
+        correlation_id:
+          type: string
+        error_message:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+
+    SetupRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 2
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    UserCreateRequest:
+      type: object
+      required: [username, password, role]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        role:
+          $ref: '#/components/schemas/Role'
+        allowed_media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+
+    ApiKeyCreateRequest:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+          default: admin
+        allowed_media_types:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MediaType'
+
+    ApiKeyCreatedResponse:
+      type: object
+      required: [key_id, label, key_prefix, raw_key, created_at]
+      properties:
+        key_id:
+          type: string
+        label:
+          type: string
+        key_prefix:
+          type: string
+        raw_key:
+          type: string
+          description: Returned once at creation or rotation time; never retrievable afterward
+        created_at:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required: [detail, code]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+
+paths:
+  /system/bootstrap:
+    get:
+      summary: Public SPA bootstrap metadata (safe, redacted, RBAC-filtered workspaces)
+      security: []
+      responses:
+        '200':
+          description: Runtime bootstrap descriptor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapResponse'
+
+  /system/status:
+    get:
+      summary: Redacted system status and runtime identity
+      responses:
+        '200':
+          description: System status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStatusResponse'
+        '401':
+          description: Unauthorized
+
+  /system/health:
+    get:
+      summary: List current system health check results (filtered by RBAC scope)
+      responses:
+        '200':
+          description: Health check results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HealthCheckItem'
+    post:
+      summary: Trigger on-demand execution of registered health checks (admin)
+      responses:
+        '200':
+          description: Updated health check results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HealthCheckItem'
+
+  /system/events:
+    get:
+      summary: Real-time Server-Sent Events stream (filtered by authenticated principal's RBAC permissions)
+      responses:
+        '200':
+          description: text/event-stream of task, health, and settings events
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /system/logs:
+    get:
+      summary: Read recent structured log entries (admin only; secrets redacted)
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 200
+            maximum: 2000
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARNING, ERROR]
+      responses:
+        '200':
+          description: Recent structured log lines
+        '403':
+          description: Forbidden (admin only)
+
+  /system/logs/download:
+    get:
+      summary: Download current redacted log file (admin only)
+      responses:
+        '200':
+          description: Plaintext/JSONL log file download
+          content:
+            text/plain:
+              schema:
+                type: string
+        '403':
+          description: Forbidden (admin only)
+
+  /settings/{scope}:
+    get:
+      summary: List settings in a scope ('core' requires admin; 'media:{type}' requires enabled type + media read permission)
+      parameters:
+        - name: scope
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scoped settings list (secrets masked)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScopedSettingItem'
+        '403':
+          description: Forbidden
+        '404':
+          description: Scope belongs to a disabled or invalid media type
+    put:
+      summary: Upsert settings in a scope ('core' requires admin; 'media:{type}' requires curator or admin for that media type)
+      parameters:
+        - name: scope
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ScopedSettingUpsert'
+      responses:
+        '200':
+          description: Updated scoped settings (secrets masked)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScopedSettingItem'
+        '403':
+          description: Forbidden
+        '404':
+          description: Scope belongs to a disabled or invalid media type
+
+  /tasks:
+    get:
+      summary: List registered scheduled tasks (filtered to enabled and RBAC-permitted media types)
+      responses:
+        '200':
+          description: Scheduled task list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduledTaskItem'
+
+  /tasks/{task_key}/trigger:
+    post:
+      summary: Manually enqueue a background task (returns 409 Conflict if singleton task is already active)
+      parameters:
+        - name: task_key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Task enqueued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskRunItem'
+        '403':
+          description: Forbidden
+        '404':
+          description: Task not found or disabled media type
+        '409':
+          description: Singleton task already queued or running
+
+  /tasks/runs:
+    get:
+      summary: List task execution history (filtered by enabled and RBAC-permitted media types)
+      parameters:
+        - name: task_key
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+      responses:
+        '200':
+          description: Task run history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskRunItem'
+
+  /tasks/runs/{run_id}/cancel:
+    post:
+      summary: Cancel a queued or running task run
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task run canceled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskRunItem'
+        '404':
+          description: Run not found
+
+  /auth/setup:
+    post:
+      summary: One-time initial admin creation when setup_required is true; permanently returns 403 once any admin exists
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRequest'
+      responses:
+        '201':
+          description: Initial admin created and session established
+        '403':
+          description: Setup already completed and permanently locked
+
+  /auth/login:
+    post:
+      summary: Authenticate with local username/password (forms mode or OIDC break-glass local admin fallback)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated session established
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalSummary'
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Local login disabled by OIDC policy
+
+  /auth/logout:
+    post:
+      summary: Revoke active session cookie
+      responses:
+        '204':
+          description: Logged out
+
+  /auth/me:
+    get:
+      summary: Return current authenticated principal and RBAC scopes
+      responses:
+        '200':
+          description: Current principal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrincipalSummary'
+
+  /auth/oidc/login:
+    get:
+      summary: Initiate OIDC/OAuth2 PKCE authorization redirect
+      security: []
+      responses:
+        '302':
+          description: Redirect to external identity provider
+        '404':
+          description: OIDC not enabled
+
+  /auth/oidc/callback:
+    get:
+      summary: Handle OIDC/OAuth2 callback, map claims/groups to local roles, establish session
+      security: []
+      responses:
+        '302':
+          description: Redirect to SPA workspace with session cookie set
+        '502':
+          description: Identity provider unreachable or token exchange failed
+
+  /auth/users:
+    get:
+      summary: List local and OIDC users with role bindings (admin only)
+      responses:
+        '200':
+          description: Users list
+        '403':
+          description: Forbidden
+    post:
+      summary: Create a local user with role and optional allowed_media_types (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: User created
+        '403':
+          description: Forbidden
+
+  /auth/api-keys:
+    get:
+      summary: List API keys (prefix & metadata only; raw keys never returned) (admin only)
+      responses:
+        '200':
+          description: API keys metadata
+    post:
+      summary: Create a new API key (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreateRequest'
+      responses:
+        '201':
+          description: API key created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreatedResponse'
+
+  /auth/api-keys/{key_id}/rotate:
+    post:
+      summary: Rotate an API key (revokes previous hash immediately and issues a new raw key once) (admin only)
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Rotated API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreatedResponse'
+
+  /auth/api-keys/{key_id}:
+    delete:
+      summary: Revoke an API key immediately (admin only)
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Revoked
+
+  /{media_type}/status:
+    get:
+      summary: Domain module status endpoint — mounted ONLY when {media_type} is in enabled_media_types (404 otherwise)
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/MediaType'
+      responses:
+        '200':
+          description: Enabled media domain status
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Media type is disabled on this instance

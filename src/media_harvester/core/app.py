@@ -1,0 +1,274 @@
+from __future__ import annotations
+
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import structlog
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from media_harvester import __version__
+from media_harvester.core.api.router import build_core_api_router
+from media_harvester.core.auth.contracts import AuthorizationService
+from media_harvester.core.auth.providers import build_auth_provider
+from media_harvester.core.auth.service import AuthService
+from media_harvester.core.config import InstanceConfig, MediaType
+from media_harvester.core.crypto import SecretCipher
+from media_harvester.core.db.base import utcnow
+from media_harvester.core.db.engine import DatabaseManager
+from media_harvester.core.db.migrate import check_and_migrate
+from media_harvester.core.events import EventBus
+from media_harvester.core.health.service import (
+    AuthProviderHealthCheck,
+    DatabaseConnectivityCheck,
+    DataDirWritableCheck,
+    HealthService,
+    TaskQueueReadinessCheck,
+)
+from media_harvester.core.logging import configure_logging, redact_string
+from media_harvester.core.modules.contracts import MediaModule
+from media_harvester.core.modules.registry import MediaModuleRegistry
+from media_harvester.core.settings.service import ScopedSettingService
+from media_harvester.core.tasks.contracts import ScheduledTaskDefinition, TaskQueueBackend
+from media_harvester.core.tasks.registry import get_task_queue_registry
+from media_harvester.core.tasks.runner import TaskRunner
+
+logger = structlog.get_logger(__name__)
+
+
+def _default_frontend_dist() -> Path:
+    return Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+
+def mount_compat_router(app: FastAPI, router: APIRouter, *, prefix: str) -> None:
+    """Extension hook for post-MVP compatibility shims (e.g. *arr v3) without touching /api/v1."""
+    if prefix.startswith("/api/v1"):
+        raise ValueError("Compatibility shim routers MUST NOT mount inside /api/v1")
+    before = len(app.router.routes)
+    app.include_router(router, prefix=prefix)
+    # Keep newly added compat routes ahead of any catch-all SPA fallback route
+    added = app.router.routes[before:]
+    if added and any(getattr(r, "name", "") == "spa_fallback" for r in app.router.routes[:before]):
+        del app.router.routes[before:]
+        insert_idx = next(
+            i for i, r in enumerate(app.router.routes) if getattr(r, "name", "") == "spa_fallback"
+        )
+        for offset, route in enumerate(added):
+            app.router.routes.insert(insert_idx + offset, route)
+    compat_prefixes: list[str] = getattr(app.state, "compat_router_prefixes", [])
+    compat_prefixes.append(prefix)
+    app.state.compat_router_prefixes = compat_prefixes
+
+
+def create_app(
+    config: InstanceConfig,
+    *,
+    custom_modules: dict[MediaType, MediaModule] | None = None,
+    task_queue_backend: TaskQueueBackend | None = None,
+) -> FastAPI:
+    """Build a fully isolated Media Harvester FastAPI instance for the configured media domains."""
+    configure_logging(config)
+
+    module_registry = MediaModuleRegistry(
+        config.enabled_media_types_tuple,
+        custom_modules=custom_modules,
+    )
+    db = DatabaseManager(config)
+    cipher = SecretCipher(config.secret_key.get_secret_value() if config.secret_key else None)
+    settings_service = ScopedSettingService(
+        enabled_media_types=config.enabled_media_types_tuple,
+        cipher=cipher,
+    )
+    auth_service = AuthService(config)
+    auth_provider = build_auth_provider(config, db, auth_service)
+    authz = AuthorizationService(
+        enabled_media_types=config.enabled_media_types_tuple,
+        rbac_enabled=config.auth_rbac_enabled,
+    )
+    event_bus = EventBus()
+    backend = task_queue_backend or get_task_queue_registry().create(config, db)
+    task_runner = TaskRunner(config=config, backend=backend, event_bus=event_bus)
+
+    health_service = HealthService(
+        db=db,
+        event_bus=event_bus,
+        checks=[
+            DataDirWritableCheck(config),
+            DatabaseConnectivityCheck(db),
+            TaskQueueReadinessCheck(backend),
+            AuthProviderHealthCheck(auth_provider),
+        ],
+    )
+    for module in module_registry.all_modules():
+        for check in module.get_health_checks():
+            health_service.register(check)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.started_at = time.monotonic()
+        await check_and_migrate(
+            config,
+            db,
+            extra_version_locations=module_registry.migration_paths(),
+        )
+        async with db.session() as session:
+            await settings_service.verify_encrypted_rows_readable(session)
+            initial_api_key = await auth_service.ensure_bootstrap_credentials(session)
+            app.state.initial_api_key_generated = initial_api_key is not None
+
+        # Register core scheduled tasks
+        async def _run_health_task() -> None:
+            await health_service.run_all()
+
+        async def _run_retention_task() -> None:
+            cutoff = utcnow() - timedelta(days=config.task_run_retention_days)
+            await backend.prune_old_runs(cutoff)
+
+        await task_runner.register(
+            ScheduledTaskDefinition(
+                task_key="core.health_check",
+                display_name="System Health Check",
+                handler=_run_health_task,
+                media_type="core",
+                interval_seconds=config.health_check_interval_seconds,
+                singleton=True,
+                enabled=True,
+                max_attempts=config.task_default_max_attempts,
+            )
+        )
+        await task_runner.register(
+            ScheduledTaskDefinition(
+                task_key="core.task_retention_cleanup",
+                display_name="Task Run History Cleanup",
+                handler=_run_retention_task,
+                media_type="core",
+                interval_seconds=86400,
+                singleton=True,
+                enabled=True,
+                max_attempts=config.task_default_max_attempts,
+            )
+        )
+        for module in module_registry.all_modules():
+            for task_def in module.get_scheduled_tasks():
+                await task_runner.register(task_def)
+
+        # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
+        try:
+            await task_runner.start()
+        except Exception as exc:
+            logger.error(
+                "task_queue_startup_failed",
+                backend=backend.backend_name,
+                error=redact_string(str(exc)),
+            )
+            await health_service.run_all()
+            if config.task_queue_backend != "database":
+                app.state.task_queue_startup_error = redact_string(str(exc))
+            else:
+                raise
+        else:
+            app.state.task_queue_startup_error = None
+            await health_service.run_all()
+
+        logger.info(
+            "instance_started",
+            instance_id=config.instance_id,
+            instance_mode=config.instance_mode,
+            enabled_media_types=list(config.enabled_media_types_tuple),
+            dialect=config.database_dialect,
+            db_schema=config.effective_db_schema,
+        )
+        try:
+            yield
+        finally:
+            await task_runner.stop()
+            await db.dispose()
+            logger.info("instance_stopped", instance_id=config.instance_id)
+
+    app = FastAPI(
+        title=f"{config.instance_name} API",
+        version=__version__,
+        openapi_url="/api/v1/openapi.json",
+        docs_url="/api/v1/docs",
+        redoc_url="/api/v1/redoc",
+        lifespan=lifespan,
+    )
+
+    app.state.config = config
+    app.state.db = db
+    app.state.cipher = cipher
+    app.state.module_registry = module_registry
+    app.state.settings_service = settings_service
+    app.state.auth_service = auth_service
+    app.state.auth_provider = auth_provider
+    app.state.authz = authz
+    app.state.event_bus = event_bus
+    app.state.task_runner = task_runner
+    app.state.health_service = health_service
+    app.state.compat_router_prefixes = []
+    app.state.started_at = time.monotonic()
+
+    @app.middleware("http")
+    async def request_context_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        req_id = request.headers.get("X-Request-Id") or str(uuid4())
+        request.state.request_id = req_id
+        structlog.contextvars.bind_contextvars(
+            request_id=req_id,
+            instance_id=config.instance_id,
+        )
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            logger.exception("unhandled_request_error", error=redact_string(str(exc)))
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Internal server error", "code": "INTERNAL_ERROR"},
+                headers={
+                    "X-Request-Id": req_id,
+                    "X-Harvester-Instance-Id": config.instance_id,
+                },
+            )
+        finally:
+            structlog.contextvars.unbind_contextvars("request_id")
+
+        response.headers["X-Request-Id"] = req_id
+        response.headers["X-Harvester-Instance-Id"] = config.instance_id
+        return response
+
+    # Mount core /api/v1 routes
+    app.include_router(build_core_api_router())
+
+    # Mount ONLY enabled media domain routers
+    for module in module_registry.all_modules():
+        app.include_router(module.build_router(), prefix=module.descriptor.route_prefix)
+
+    # Mount built React/TypeScript SPA if present (never intercepting /api/*)
+    dist_dir = config.frontend_dist_dir or _default_frontend_dist()
+    index_html = dist_dir / "index.html"
+    if dist_dir.exists() and index_html.exists():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(full_path: str) -> Response:
+            if full_path.startswith("api/") or full_path == "api":
+                return JSONResponse(status_code=404, content={"detail": "Not Found"})
+            candidate = (dist_dir / full_path).resolve()
+            if (
+                full_path
+                and candidate.is_file()
+                and str(candidate).startswith(str(dist_dir.resolve()))
+            ):
+                return FileResponse(candidate)
+            return FileResponse(index_html)
+
+    return app

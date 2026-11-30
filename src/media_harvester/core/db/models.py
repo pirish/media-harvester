@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import uuid4
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from media_harvester.core.db.base import Base, TimestampMixin, utcnow
+
+
+def _uuid_str() -> str:
+    return str(uuid4())
+
+
+class ScopedSetting(Base, TimestampMixin):
+    __tablename__ = "scoped_settings"
+
+    scope: Mapped[str] = mapped_column(String(64), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value_json: Mapped[str] = mapped_column(Text, nullable=False)
+    is_secret: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class ScheduledTask(Base):
+    __tablename__ = "scheduled_tasks"
+
+    task_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False, default="core")
+    interval_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    singleton: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    runs: Mapped[list[TaskRun]] = relationship(back_populates="task", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_scheduled_tasks_media_type", "media_type"),
+        Index("ix_scheduled_tasks_next_run_at", "next_run_at"),
+    )
+
+
+class TaskRun(Base):
+    __tablename__ = "task_runs"
+
+    run_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    task_key: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("scheduled_tasks.task_key", ondelete="CASCADE"),
+        nullable=False,
+    )
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False, default="core")
+    trigger_source: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False, default=_uuid_str)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    task: Mapped[ScheduledTask] = relationship(back_populates="runs")
+
+    __table_args__ = (
+        Index("ix_task_runs_claim", "status", "available_at", "created_at"),
+        Index("ix_task_runs_task_key_status", "task_key", "status"),
+        Index("ix_task_runs_lease", "status", "lease_expires_at"),
+        Index("ix_task_runs_media_type_created", "media_type", "created_at"),
+    )
+
+
+class HealthCheckResult(Base):
+    __tablename__ = "health_check_results"
+
+    check_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    source: Mapped[str] = mapped_column(String(128), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False, default="core")
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    remediation: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class UserAccount(Base, TimestampMixin):
+    __tablename__ = "user_accounts"
+
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    auth_source: Mapped[str] = mapped_column(String(16), nullable=False, default="local")
+    external_subject: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    role_bindings: Mapped[list[RoleBinding]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    sessions: Mapped[list[AuthSession]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    key_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    label: Mapped[str] = mapped_column(String(128), nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    is_revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    role_bindings: Mapped[list[RoleBinding]] = relationship(
+        back_populates="api_key", cascade="all, delete-orphan"
+    )
+
+
+class RoleBinding(Base):
+    __tablename__ = "role_bindings"
+
+    binding_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("user_accounts.user_id", ondelete="CASCADE"), nullable=True
+    )
+    api_key_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("api_keys.key_id", ondelete="CASCADE"), nullable=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    allowed_media_types_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    user: Mapped[UserAccount | None] = relationship(back_populates="role_bindings")
+    api_key: Mapped[ApiKey | None] = relationship(back_populates="role_bindings")
+
+    __table_args__ = (
+        CheckConstraint(
+            "(user_id IS NOT NULL AND api_key_id IS NULL) OR "
+            "(user_id IS NULL AND api_key_id IS NOT NULL)",
+            name="ck_role_bindings_single_owner",
+        ),
+    )
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    session_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("user_accounts.user_id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    user: Mapped[UserAccount] = relationship(back_populates="sessions")
