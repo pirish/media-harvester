@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Prowlarr Music</title>
+    <item>
+      <title>Daft.Punk-Discovery-2001-FLAC</title>
+      <guid>torznab-music-1</guid>
+      <link>https://prowlarr.example.test/download/music-1.torrent</link>
+      <pubDate>Mon, 30 Nov 2026 16:00:00 +0000</pubDate>
+      <size>419430400</size>
+      <torznab:attr name="category" value="3000" />
+      <torznab:attr name="category" value="3040" />
+      <torznab:attr name="seeders" value="19" />
+      <torznab:attr name="peers" value="21" />
+    </item>
+  </channel>
+</rss>

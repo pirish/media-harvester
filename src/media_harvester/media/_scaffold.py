@@ -3,14 +3,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
-from media_harvester.core.api.schemas import MediaStatusResponse
+from media_harvester.core.api.schemas import (
+    MediaSearchRequest,
+    MediaSearchResponse,
+    MediaStatusResponse,
+)
 from media_harvester.core.auth.contracts import Principal
 from media_harvester.core.auth.dependencies import require_media_access
 from media_harvester.core.config import MediaType
 from media_harvester.core.health.contracts import HealthCheck
+from media_harvester.core.indexers.service import IndexerOrchestrationService
 from media_harvester.core.modules.contracts import MediaModuleDescriptor
+from media_harvester.core.plugins.contracts import SearchQuery
 from media_harvester.core.tasks.contracts import ScheduledTaskDefinition
 
 
@@ -69,6 +75,39 @@ class FoundationalMediaModule:
                 accent_name=desc.accent_name,
                 settings_scope=desc.settings_scope,
             )
+
+        @router.post("/search", response_model=MediaSearchResponse)
+        async def search_media_releases(
+            body: MediaSearchRequest,
+            request: Request,
+            _principal: Principal = Depends(require_media_access(desc.media_type, write=False)),
+        ) -> MediaSearchResponse:
+            """Execute concurrent multi-indexer search strictly for this enabled media domain."""
+            indexer_service: IndexerOrchestrationService = request.app.state.indexer_service
+            transport = getattr(request.app.state, "plugin_http_transport", None)
+            query = SearchQuery(
+                media_type=desc.media_type,
+                mode=body.mode,
+                query_text=body.query_text,
+                external_ids=body.external_ids,
+                season=body.season,
+                episode=body.episode,
+                author=body.author,
+                artist=body.artist,
+                album=body.album,
+                title=body.title,
+                year=body.year,
+                categories=body.categories,
+                bypass_cache=body.bypass_cache,
+                limit=body.limit,
+            )
+            result = await indexer_service.search(
+                desc.media_type,
+                query,
+                mode=body.mode,
+                transport=transport,
+            )
+            return MediaSearchResponse.model_validate(result.model_dump())
 
         return router
 

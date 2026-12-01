@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Prowlarr Books</title>
+    <item>
+      <title>Dune.Frank.Herbert.EPUB.Retail</title>
+      <guid>torznab-book-1</guid>
+      <link>https://prowlarr.example.test/download/book-1.torrent</link>
+      <pubDate>Mon, 30 Nov 2026 15:00:00 +0000</pubDate>
+      <size>5242880</size>
+      <torznab:attr name="category" value="7000" />
+      <torznab:attr name="category" value="7020" />
+      <torznab:attr name="seeders" value="14" />
+      <torznab:attr name="leechers" value="1" />
+    </item>
+  </channel>
+</rss>

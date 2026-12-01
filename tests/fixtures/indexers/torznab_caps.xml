@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<caps>
+  <server title="Prowlarr Torznab" />
+  <limits default="100" max="200" />
+  <searching>
+    <search available="yes" supportedParams="q" />
+    <tv-search available="yes" supportedParams="q,tvdbid,imdbid,tmdbid,season,ep" />
+    <movie-search available="yes" supportedParams="q,imdbid,tmdbid,year" />
+    <music-search available="yes" supportedParams="q,album,artist,year" />
+    <book-search available="yes" supportedParams="q,title,author,isbn" />
+    <audio-search available="yes" supportedParams="q,title,author,artist,album" />
+  </searching>
+  <categories>
+    <category id="2000" name="Movies">
+      <subcat id="2040" name="Movies/HD" />
+      <subcat id="2045" name="Movies/UHD" />
+    </category>
+    <category id="3000" name="Audio">
+      <subcat id="3010" name="Audio/MP3" />
+      <subcat id="3030" name="Audio/Audiobook" />
+      <subcat id="3040" name="Audio/Lossless" />
+    </category>
+    <category id="5000" name="TV">
+      <subcat id="5040" name="TV/HD" />
+    </category>
+    <category id="7000" name="Books">
+      <subcat id="7020" name="Books/EBook" />
+    </category>
+  </categories>
+</caps>

@@ -233,6 +233,132 @@ export interface ConnectionTestResponse {
   latency_ms: number | null;
 }
 
+export type IndexerProtocol = "torrent" | "usenet";
+
+export interface IndexerCategory {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  subcategories: IndexerCategory[];
+}
+
+export interface IndexerCapabilities {
+  supports_search: boolean;
+  supports_movie_search: boolean;
+  supports_tv_search: boolean;
+  supports_music_search: boolean;
+  supports_book_search: boolean;
+  supports_audio_search: boolean;
+  supported_params: Record<string, string[]>;
+  categories: IndexerCategory[];
+  default_limit: number;
+  max_limit: number;
+  cached_at: string | null;
+}
+
+export interface IndexerQuotaState {
+  instance_id: string;
+  queries_today: number;
+  grabs_today: number;
+  max_daily_queries: number | null;
+  max_daily_grabs: number | null;
+  quota_reset_at: string;
+  paused_until: string | null;
+  pause_reason: string | null;
+}
+
+export interface IndexerSyncState {
+  instance_id: string;
+  media_type: MediaType;
+  last_seen_guid: string | null;
+  last_seen_published_at: string | null;
+  last_synced_at: string | null;
+  last_item_count: number;
+}
+
+export interface IndexerSummary {
+  instance_id: string;
+  plugin_id: string;
+  display_name: string;
+  protocol: IndexerProtocol;
+  enabled: boolean;
+  priority: number;
+  status: "active" | "disabled" | "missing_plugin";
+  media_types: MediaType[];
+  enable_rss: boolean;
+  enable_automatic_search: boolean;
+  enable_interactive_search: boolean;
+  capabilities: IndexerCapabilities | null;
+  quota: IndexerQuotaState;
+  sync_states: IndexerSyncState[];
+}
+
+export interface IndexerTestResponse extends ConnectionTestResponse {
+  capabilities: IndexerCapabilities | null;
+}
+
+export interface MediaSearchRequest {
+  mode?: "interactive" | "automatic";
+  query_text?: string;
+  external_ids?: Record<string, string>;
+  season?: number | null;
+  episode?: number | null;
+  author?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  title?: string | null;
+  year?: number | null;
+  categories?: string[];
+  bypass_cache?: boolean;
+  limit?: number;
+}
+
+export interface IndexerSearchWarning {
+  indexer_id: string;
+  indexer_name: string;
+  code: string;
+  message: string;
+}
+
+export interface ReleaseCandidate {
+  indexer_id: string;
+  indexer_name: string;
+  indexer_priority: number;
+  guid: string;
+  title: string;
+  protocol: IndexerProtocol;
+  size_bytes: number | null;
+  published_at: string | null;
+  age_hours: number | null;
+  download_url: string | null;
+  magnet_uri: string | null;
+  info_hash: string | null;
+  info_url: string | null;
+  categories: string[];
+  seeders: number | null;
+  leechers: number | null;
+  grabs: number | null;
+  download_volume_factor: number | null;
+  upload_volume_factor: number | null;
+  minimum_seeders: number | null;
+  seed_ratio: number | null;
+  seed_time_minutes: number | null;
+  flags: string[];
+  raw_attributes: Record<string, unknown>;
+}
+
+export interface MediaSearchResponse {
+  media_type: MediaType;
+  mode: "interactive" | "automatic";
+  candidates: ReleaseCandidate[];
+  warnings: IndexerSearchWarning[];
+  notice: string | null;
+  indexers_queried: number;
+  indexers_succeeded: number;
+  cache_hits: number;
+  elapsed_ms: number;
+}
+
 export class ApiError extends Error {
   status: number;
   fieldErrors?: Record<string, string[]>;
@@ -408,4 +534,25 @@ export const apiClient = {
       `/api/v1/plugins/instances/${encodeURIComponent(instanceId)}/reset-circuit`,
       { method: "POST" },
     ),
+  fetchIndexers: (mediaType?: MediaType) =>
+    requestJson<IndexerSummary[]>(
+      mediaType
+        ? `/api/v1/indexers?media_type=${encodeURIComponent(mediaType)}`
+        : "/api/v1/indexers",
+    ),
+  testIndexer: (instanceId: string) =>
+    requestJson<IndexerTestResponse>(
+      `/api/v1/indexers/${encodeURIComponent(instanceId)}/test`,
+      { method: "POST" },
+    ),
+  refreshIndexerCapabilities: (instanceId: string) =>
+    requestJson<IndexerCapabilities>(
+      `/api/v1/indexers/${encodeURIComponent(instanceId)}/refresh-capabilities`,
+      { method: "POST" },
+    ),
+  searchMediaReleases: (mediaType: MediaType, payload: MediaSearchRequest) =>
+    requestJson<MediaSearchResponse>(`/api/v1/${encodeURIComponent(mediaType)}/search`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

@@ -34,9 +34,24 @@ Subclass `PluginConfigSchema` (Pydantic v2) and attach optional `x-ui` display h
 - `placeholder`, `help_text`: inline form guidance
 - `visible_when: {"field": "<key>", "equals": <value>}`: conditional field visibility
 
-See complete `< 100`-line reference implementations:
-- [examples/plugins/sample_indexer.py](../examples/plugins/sample_indexer.py)
+See complete reference implementations:
+- [examples/plugins/sample_indexer.py](../examples/plugins/sample_indexer.py) (`< 100`-line minimal indexer)
+- [examples/plugins/custom_site_indexer.py](../examples/plugins/custom_site_indexer.py) (custom authenticated website indexer with `.torrent` descriptor fetching)
 - [examples/plugins/sample_download_client.py](../examples/plugins/sample_download_client.py)
+
+## 2.1 Indexer Plugins (`IndexerPlugin` & `BaseIndexerConfig`)
+
+Built-in indexers (`torznab`, `newznab`) and custom website indexers share the same `IndexerPlugin` contract and `BaseIndexerConfig` schema:
+
+- **Operational Fields via `BaseIndexerConfig`**: Inheriting `BaseIndexerConfig` automatically exposes `enable_rss`, `enable_automatic_search`, `enable_interactive_search`, isolated per-media category mappings (`categories_movies`, `categories_audiobooks`, `categories_tv`, `categories_music`, `categories_books`), seeding rules (`minimum_seeders`, `seed_ratio`, `seed_time_minutes`), Usenet `retention_days`, and daily quota caps (`max_daily_queries`, `max_daily_grabs`) in `DynamicPluginForm` without custom UI code.
+- **Required & Optional Methods**:
+  - `protocol: ClassVar[Literal["torrent", "usenet"]]` (or override `get_protocol(config)`)
+  - `get_capabilities(config, ctx) -> IndexerCapabilities`
+  - `test_connection(config, ctx) -> ConnectionTestResult`
+  - `search(config, ctx, query: SearchQuery, *, capabilities=None) -> list[ReleaseCandidate]`
+  - `fetch_rss(config, ctx, query: RssQuery) -> list[ReleaseCandidate]`
+  - `fetch_release_payload(config, ctx, candidate: ReleaseCandidate, *, max_descriptor_bytes=10_485_760) -> ReleasePayload`
+- **Strict Descriptor Safety (Constitution Principle I)**: Use `fetch_and_validate_descriptor(...)` from `media_harvester.core.indexers` to download ONLY small, validated `.torrent` files (bencode + v1/v2 `info_hash`), `magnet:` URIs (including automatic `3xx → magnet:` redirects), or `defusedxml`-validated `.nzb` files within the configurable size cap (default 10 MB). The host runtime re-validates every `ReleasePayload` at the boundary and rejects HTML login pages, corrupt payloads, or oversized responses.
 
 ## 3. Shared HTTP Client & Fault Isolation
 

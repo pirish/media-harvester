@@ -1,0 +1,527 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester Indexer Framework API
+  version: 0.1.0
+  description: >-
+    Feature 003 Indexer management and media-scoped concurrent search endpoints.
+    All endpoints live under /api/v1/ and honor Feature 001/002 authentication,
+    RBAC scoping, and composable media-type isolation.
+paths:
+  /api/v1/indexers:
+    get:
+      operationId: listIndexers
+      summary: "List configured indexers with capabilities, quotas, and RSS cursors"
+      tags: [indexers]
+      parameters:
+        - name: media_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      responses:
+        "200":
+          description: Configured indexers visible to the current principal
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IndexerSummaryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/indexers/{instance_id}:
+    get:
+      operationId: getIndexer
+      summary: "Get operational details for a configured indexer instance"
+      tags: [indexers]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Indexer operational summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexerSummaryResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/indexers/{instance_id}/test:
+    post:
+      operationId: testIndexer
+      summary: "Test indexer connectivity and refresh cached capabilities on success"
+      tags: [indexers]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Connection test result with optional refreshed capabilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexerTestResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/indexers/{instance_id}/refresh-capabilities:
+    post:
+      operationId: refreshIndexerCapabilities
+      summary: "Discover and cache capabilities for a configured indexer instance"
+      tags: [indexers]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Refreshed and cached indexer capabilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexerCapabilitiesResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: Upstream indexer failed or returned an error during capability discovery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/{media_type}/search:
+    post:
+      operationId: searchMediaReleases
+      summary: "Execute concurrent multi-indexer search for an enabled media domain"
+      description: >-
+        Mounted strictly on enabled media domain routers (disabled media types
+        return 404 Not Found). Accessible to admin, scoped curator, and scoped
+        readonly principals for the requested media type.
+      tags: [search]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaSearchRequest"
+      responses:
+        "200":
+          description: Normalized release candidates and any non-fatal per-indexer warnings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaSearchResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient RBAC permissions for this media scope or indexer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found or media domain disabled on this instance
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    MediaType:
+      type: string
+      enum: [movies, audiobooks, tv, music, books]
+
+    IndexerProtocol:
+      type: string
+      enum: [torrent, usenet]
+
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+
+    IndexerCategorySchema:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        parent_id:
+          type: [string, "null"]
+        subcategories:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexerCategorySchema"
+
+    IndexerCapabilitiesResponse:
+      type: object
+      required:
+        - supports_search
+        - supports_movie_search
+        - supports_tv_search
+        - supports_music_search
+        - supports_book_search
+        - supports_audio_search
+        - supported_params
+        - categories
+        - default_limit
+        - max_limit
+      properties:
+        supports_search:
+          type: boolean
+        supports_movie_search:
+          type: boolean
+        supports_tv_search:
+          type: boolean
+        supports_music_search:
+          type: boolean
+        supports_book_search:
+          type: boolean
+        supports_audio_search:
+          type: boolean
+        supported_params:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexerCategorySchema"
+        default_limit:
+          type: integer
+          minimum: 1
+        max_limit:
+          type: integer
+          minimum: 1
+        cached_at:
+          type: [string, "null"]
+          format: date-time
+
+    IndexerQuotaStateResponse:
+      type: object
+      required: [instance_id, queries_today, grabs_today, quota_reset_at]
+      properties:
+        instance_id:
+          type: string
+        queries_today:
+          type: integer
+          minimum: 0
+        grabs_today:
+          type: integer
+          minimum: 0
+        max_daily_queries:
+          type: [integer, "null"]
+        max_daily_grabs:
+          type: [integer, "null"]
+        quota_reset_at:
+          type: string
+          format: date-time
+        paused_until:
+          type: [string, "null"]
+          format: date-time
+        pause_reason:
+          type: [string, "null"]
+
+    IndexerSyncStateResponse:
+      type: object
+      required: [instance_id, media_type, last_item_count]
+      properties:
+        instance_id:
+          type: string
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        last_seen_guid:
+          type: [string, "null"]
+        last_seen_published_at:
+          type: [string, "null"]
+          format: date-time
+        last_synced_at:
+          type: [string, "null"]
+          format: date-time
+        last_item_count:
+          type: integer
+          minimum: 0
+
+    IndexerSummaryResponse:
+      type: object
+      required:
+        - instance_id
+        - plugin_id
+        - display_name
+        - protocol
+        - enabled
+        - priority
+        - status
+        - media_types
+        - enable_rss
+        - enable_automatic_search
+        - enable_interactive_search
+        - quota
+        - sync_states
+      properties:
+        instance_id:
+          type: string
+        plugin_id:
+          type: string
+        display_name:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/IndexerProtocol"
+        enabled:
+          type: boolean
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+        status:
+          type: string
+          enum: [active, disabled, missing_plugin]
+        media_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaType"
+        enable_rss:
+          type: boolean
+        enable_automatic_search:
+          type: boolean
+        enable_interactive_search:
+          type: boolean
+        capabilities:
+          oneOf:
+            - $ref: "#/components/schemas/IndexerCapabilitiesResponse"
+            - type: "null"
+        quota:
+          $ref: "#/components/schemas/IndexerQuotaStateResponse"
+        sync_states:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexerSyncStateResponse"
+
+    IndexerTestResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        latency_ms:
+          type: [integer, "null"]
+        capabilities:
+          oneOf:
+            - $ref: "#/components/schemas/IndexerCapabilitiesResponse"
+            - type: "null"
+
+    MediaSearchRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [interactive, automatic]
+          default: interactive
+        query_text:
+          type: string
+          default: ""
+        external_ids:
+          type: object
+          additionalProperties:
+            type: string
+          default: {}
+        season:
+          type: [integer, "null"]
+          minimum: 0
+        episode:
+          type: [integer, "null"]
+          minimum: 0
+        author:
+          type: [string, "null"]
+        artist:
+          type: [string, "null"]
+        album:
+          type: [string, "null"]
+        title:
+          type: [string, "null"]
+        year:
+          type: [integer, "null"]
+          minimum: 1850
+          maximum: 2200
+        categories:
+          type: array
+          items:
+            type: string
+          default: []
+        bypass_cache:
+          type: boolean
+          default: false
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+
+    IndexerSearchWarning:
+      type: object
+      required: [indexer_id, indexer_name, code, message]
+      properties:
+        indexer_id:
+          type: string
+        indexer_name:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+
+    ReleaseCandidateResponse:
+      type: object
+      required:
+        - indexer_id
+        - indexer_name
+        - indexer_priority
+        - guid
+        - title
+        - protocol
+        - categories
+        - flags
+        - raw_attributes
+      properties:
+        indexer_id:
+          type: string
+        indexer_name:
+          type: string
+        indexer_priority:
+          type: integer
+        guid:
+          type: string
+        title:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/IndexerProtocol"
+        size_bytes:
+          type: [integer, "null"]
+        published_at:
+          type: [string, "null"]
+          format: date-time
+        age_hours:
+          type: [number, "null"]
+        download_url:
+          type: [string, "null"]
+        magnet_uri:
+          type: [string, "null"]
+        info_hash:
+          type: [string, "null"]
+        info_url:
+          type: [string, "null"]
+        categories:
+          type: array
+          items:
+            type: string
+        seeders:
+          type: [integer, "null"]
+        leechers:
+          type: [integer, "null"]
+        grabs:
+          type: [integer, "null"]
+        download_volume_factor:
+          type: [number, "null"]
+        upload_volume_factor:
+          type: [number, "null"]
+        minimum_seeders:
+          type: [integer, "null"]
+        seed_ratio:
+          type: [number, "null"]
+        seed_time_minutes:
+          type: [integer, "null"]
+        flags:
+          type: array
+          items:
+            type: string
+        raw_attributes:
+          type: object
+          additionalProperties: true
+
+    MediaSearchResponse:
+      type: object
+      required:
+        - media_type
+        - mode
+        - candidates
+        - warnings
+        - indexers_queried
+        - indexers_succeeded
+        - cache_hits
+        - elapsed_ms
+      properties:
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        mode:
+          type: string
+          enum: [interactive, automatic]
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReleaseCandidateResponse"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexerSearchWarning"
+        notice:
+          type: [string, "null"]
+        indexers_queried:
+          type: integer
+          minimum: 0
+        indexers_succeeded:
+          type: integer
+          minimum: 0
+        cache_hits:
+          type: integer
+          minimum: 0
+        elapsed_ms:
+          type: integer
+          minimum: 0

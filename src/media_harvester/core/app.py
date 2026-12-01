@@ -31,9 +31,13 @@ from media_harvester.core.health.service import (
     HealthService,
     TaskQueueReadinessCheck,
 )
+from media_harvester.core.indexers.quotas import IndexerQuotaService
+from media_harvester.core.indexers.rss import IndexerRssSyncService
+from media_harvester.core.indexers.service import IndexerOrchestrationService
 from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
+from media_harvester.core.plugins.builtins import BUILTIN_PLUGINS
 from media_harvester.core.plugins.contracts import (
     ApiCompatPlugin,
     BasePlugin,
@@ -64,12 +68,13 @@ def mount_compat_router(app: FastAPI, router: APIRouter, *, prefix: str) -> None
         raise ValueError("Compatibility shim routers MUST NOT mount inside /api/v1")
     before = len(app.router.routes)
     app.include_router(router, prefix=prefix)
-    # Keep newly added compat routes ahead of any catch-all SPA fallback route
+    # Keep newly added compat routes ahead of any catch-all API/SPA fallback route
     added = app.router.routes[before:]
-    if added and any(getattr(r, "name", "") == "spa_fallback" for r in app.router.routes[:before]):
+    fallback_names = {"api_not_found", "spa_fallback"}
+    if added and any(getattr(r, "name", "") in fallback_names for r in app.router.routes[:before]):
         del app.router.routes[before:]
         insert_idx = next(
-            i for i, r in enumerate(app.router.routes) if getattr(r, "name", "") == "spa_fallback"
+            i for i, r in enumerate(app.router.routes) if getattr(r, "name", "") in fallback_names
         )
         for offset, route in enumerate(added):
             app.router.routes.insert(insert_idx + offset, route)
@@ -93,8 +98,13 @@ def create_app(
         config.enabled_media_types_tuple,
         custom_modules=custom_modules,
     )
+    merged_builtins: list[type[BasePlugin[Any]]] = list(BUILTIN_PLUGINS)
+    for extra_cls in builtin_plugins:
+        if extra_cls not in merged_builtins:
+            merged_builtins.append(extra_cls)
+
     resolved_plugin_registry = plugin_registry or PluginRegistry.from_discovery(
-        builtin_plugins=builtin_plugins,
+        builtin_plugins=tuple(merged_builtins),
         plugins_dir=config.effective_plugins_dir,
         plugins_local_enabled=config.plugins_local_enabled,
     )
@@ -140,6 +150,24 @@ def create_app(
         registry=resolved_plugin_registry,
         cipher=cipher,
         authz=authz,
+    )
+    indexer_quota_service = IndexerQuotaService(db)
+    indexer_service = IndexerOrchestrationService(
+        config=config,
+        db=db,
+        registry=resolved_plugin_registry,
+        plugin_service=plugin_service,
+        plugin_guard=plugin_guard,
+        quota_service=indexer_quota_service,
+    )
+    indexer_rss_service = IndexerRssSyncService(
+        config=config,
+        db=db,
+        plugin_service=plugin_service,
+        plugin_guard=plugin_guard,
+        quota_service=indexer_quota_service,
+        indexer_service=indexer_service,
+        event_bus=event_bus,
     )
 
     health_service = HealthService(
@@ -208,6 +236,29 @@ def create_app(
             for task_def in module.get_scheduled_tasks():
                 await task_runner.register(task_def)
 
+            # Register per-enabled-media RSS Sync strictly for enabled domains (Principle III)
+            domain_media = module.descriptor.media_type
+
+            def _make_rss_handler(mt: MediaType) -> Callable[[], Awaitable[None]]:
+                async def _run_rss_sync() -> None:
+                    transport = getattr(app.state, "plugin_http_transport", None)
+                    await indexer_rss_service.sync_media_type(mt, transport=transport)
+
+                return _run_rss_sync
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key=f"{domain_media}.rss_sync",
+                    display_name=f"{module.descriptor.display_name} RSS Sync",
+                    handler=_make_rss_handler(domain_media),
+                    media_type=domain_media,
+                    interval_seconds=config.indexer_rss_sync_interval_seconds,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -264,6 +315,9 @@ def create_app(
     app.state.plugin_registry = resolved_plugin_registry
     app.state.plugin_guard = plugin_guard
     app.state.plugin_service = plugin_service
+    app.state.indexer_quota_service = indexer_quota_service
+    app.state.indexer_service = indexer_service
+    app.state.indexer_rss_service = indexer_rss_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 
@@ -328,6 +382,14 @@ def create_app(
         assets_dir = dist_dir / "assets"
         if assets_dir.exists():
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+
+        @app.api_route(
+            "/api/{api_path:path}",
+            methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            include_in_schema=False,
+        )
+        async def api_not_found(api_path: str) -> Response:
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
 
         @app.get("/{full_path:path}", include_in_schema=False)
         async def spa_fallback(full_path: str) -> Response:

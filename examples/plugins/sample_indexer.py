@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import ClassVar, Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr
@@ -10,12 +9,14 @@ from pydantic import AnyHttpUrl, Field, SecretStr
 from media_harvester.core.plugins import (
     PLUGIN_API_VERSION,
     ConnectionTestResult,
+    IndexerCapabilities,
     IndexerPlugin,
-    IndexerRelease,
-    IndexerSearchQuery,
     PluginConfigSchema,
     PluginContext,
     PluginMetadata,
+    ReleaseCandidate,
+    RssQuery,
+    SearchQuery,
 )
 
 
@@ -77,16 +78,22 @@ class SampleIndexerPlugin(IndexerPlugin[SampleIndexerConfig]):
         )
 
     async def search(
-        self, config: SampleIndexerConfig, ctx: PluginContext, query: IndexerSearchQuery
-    ) -> list[IndexerRelease]:
-        q, p = query.query or "latest", config.protocol
+        self,
+        config: SampleIndexerConfig,
+        ctx: PluginContext,
+        query: SearchQuery,
+        *,
+        capabilities: IndexerCapabilities | None = None,
+    ) -> list[ReleaseCandidate]:
+        q, p = query.query_text or "latest", config.protocol
         url = f"{str(config.base_url).rstrip('/')}/download/1"
-        return [IndexerRelease(guid=f"sample-{q}", title=q, download_url=url, protocol=p)]
+        return [ReleaseCandidate(guid=f"sample-{q}", title=q, download_url=url, protocol=p)]
 
-    async def rss_sync(
-        self, config: SampleIndexerConfig, ctx: PluginContext, categories: Sequence[str] = ()
-    ) -> list[IndexerRelease]:
-        return await self.search(config, ctx, IndexerSearchQuery(categories=list(categories)))
+    async def fetch_rss(
+        self, config: SampleIndexerConfig, ctx: PluginContext, query: RssQuery
+    ) -> list[ReleaseCandidate]:
+        q = SearchQuery(media_type=query.media_type, categories=list(query.categories))
+        return await self.search(config, ctx, q)
 
 
 PLUGIN_CLASSES = [SampleIndexerPlugin]

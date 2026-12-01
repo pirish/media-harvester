@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>NZBGeek TV</title>
+    <item>
+      <title>Andor.S01E01.2160p.WEB-DL-USENET</title>
+      <guid>newznab-tv-1</guid>
+      <link>https://nzb.example.test/getnzb/tv-1.nzb</link>
+      <pubDate>Mon, 30 Nov 2026 17:30:00 +0000</pubDate>
+      <newznab:attr name="category" value="5000" />
+      <newznab:attr name="size" value="6442450944" />
+      <newznab:attr name="grabs" value="89" />
+    </item>
+  </channel>
+</rss>

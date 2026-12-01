@@ -5,10 +5,23 @@ import {
   ApiError,
   type BootstrapResponse,
   type ConnectionTestResponse,
+  type IndexerCapabilities,
+  type IndexerSummary,
   type MediaType,
   type PluginInstance,
 } from "../api/client";
 import { DynamicPluginForm } from "../components/DynamicPluginForm";
+
+function summarizeCapabilityModes(caps: IndexerCapabilities): string {
+  const modes: string[] = [];
+  if (caps.supports_search) modes.push("search");
+  if (caps.supports_movie_search) modes.push("movie");
+  if (caps.supports_tv_search) modes.push("tv");
+  if (caps.supports_music_search) modes.push("music");
+  if (caps.supports_book_search) modes.push("book");
+  if (caps.supports_audio_search) modes.push("audio");
+  return modes.join(", ") || "search";
+}
 
 export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
   const queryClient = useQueryClient();
@@ -26,6 +39,23 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
     queryKey: ["pluginInstances"],
     queryFn: () => apiClient.fetchPluginInstances(),
   });
+  const indexersQuery = useQuery({
+    queryKey: ["indexers"],
+    queryFn: async (): Promise<IndexerSummary[]> => {
+      try {
+        const res = await apiClient.fetchIndexers();
+        return Array.isArray(res) ? res : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+  const indexerMap = new Map<string, IndexerSummary>(
+    (Array.isArray(indexersQuery.data) ? indexersQuery.data : []).map((item) => [
+      item.instance_id,
+      item,
+    ]),
+  );
 
   const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
   const [editingInstance, setEditingInstance] = useState<PluginInstance | null>(null);
@@ -132,6 +162,7 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
       setSelectedPluginId(null);
       setEditingInstance(null);
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
+      void queryClient.invalidateQueries({ queryKey: ["indexers"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -169,14 +200,34 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
   });
 
   const savedTestMutation = useMutation({
-    mutationFn: (instanceId: string) => apiClient.testPluginInstance(instanceId),
-    onSuccess: (res) => setFormBanner(`Test result: ${res.ok ? "OK" : "FAIL"} — ${res.message}`),
+    mutationFn: (inst: PluginInstance) =>
+      inst.category === "indexers"
+        ? apiClient.testIndexer(inst.instance_id)
+        : apiClient.testPluginInstance(inst.instance_id),
+    onSuccess: (res) => {
+      setFormBanner(`Test result: ${res.ok ? "OK" : "FAIL"} — ${res.message}`);
+      void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+    },
+  });
+
+  const refreshCapsMutation = useMutation({
+    mutationFn: (instanceId: string) => apiClient.refreshIndexerCapabilities(instanceId),
+    onSuccess: (caps) => {
+      setFormBanner(
+        `Capabilities refreshed: ${caps.categories.length} categories (${summarizeCapabilityModes(caps)}).`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+    },
+    onError: (err: unknown) => {
+      setFormBanner(err instanceof Error ? `Refresh failed: ${err.message}` : "Refresh failed");
+    },
   });
 
   const resetCircuitMutation = useMutation({
     mutationFn: (instanceId: string) => apiClient.resetPluginCircuit(instanceId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
+      void queryClient.invalidateQueries({ queryKey: ["indexers"] });
     },
   });
 
@@ -184,6 +235,7 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
     mutationFn: (instanceId: string) => apiClient.deletePluginInstance(instanceId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
+      void queryClient.invalidateQueries({ queryKey: ["indexers"] });
     },
   });
 
@@ -206,61 +258,113 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
             </tr>
           </thead>
           <tbody>
-            {(instancesQuery.data ?? []).map((inst) => (
-              <tr key={inst.instance_id}>
-                <td>{inst.display_name}</td>
-                <td>
-                  <code>{inst.plugin_id}</code>
-                </td>
-                <td>{inst.priority}</td>
-                <td>{inst.media_types.length > 0 ? inst.media_types.join(", ") : "global"}</td>
-                <td>
-                  <span
-                    className={`badge ${
-                      inst.status === "missing_plugin" || inst.health.circuit_state === "open"
-                        ? "badge-error"
-                        : inst.status === "disabled"
-                          ? "badge-warning"
-                          : "badge-ok"
-                    }`}
-                  >
-                    {inst.status} / {inst.health.circuit_state}
-                  </span>
-                </td>
-                <td style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => savedTestMutation.mutate(inst.instance_id)}
-                  >
-                    Test
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => openEdit(inst)}
-                  >
-                    Edit
-                  </button>
-                  {inst.health.circuit_state !== "closed" ? (
+            {(instancesQuery.data ?? []).map((inst) => {
+              const indexerInfo =
+                inst.category === "indexers" ? indexerMap.get(inst.instance_id) : undefined;
+              return (
+                <tr key={inst.instance_id}>
+                  <td>
+                    <div>{inst.display_name}</div>
+                    {indexerInfo ? (
+                      <div
+                        data-testid={`indexer-meta-${inst.instance_id}`}
+                        style={{ fontSize: "0.82rem", marginTop: "0.25rem", opacity: 0.9 }}
+                      >
+                        <span className="badge badge-ok" style={{ marginRight: "0.35rem" }}>
+                          {indexerInfo.protocol}
+                        </span>
+                        <span>
+                          Caps:{" "}
+                          {indexerInfo.capabilities
+                            ? `${indexerInfo.capabilities.categories.length} cats (${summarizeCapabilityModes(indexerInfo.capabilities)})`
+                            : "Not cached"}
+                        </span>
+                        {" · "}
+                        <span>
+                          Quota: {indexerInfo.quota.queries_today}
+                          {indexerInfo.quota.max_daily_queries != null
+                            ? `/${indexerInfo.quota.max_daily_queries}`
+                            : ""}{" "}
+                          q, {indexerInfo.quota.grabs_today}
+                          {indexerInfo.quota.max_daily_grabs != null
+                            ? `/${indexerInfo.quota.max_daily_grabs}`
+                            : ""}{" "}
+                          grabs
+                        </span>
+                        {indexerInfo.sync_states.length > 0 ? (
+                          <span>
+                            {" · "}RSS:{" "}
+                            {indexerInfo.sync_states
+                              .map((s) => `${s.media_type} (${s.last_item_count})`)
+                              .join(", ")}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <code>{inst.plugin_id}</code>
+                  </td>
+                  <td>{inst.priority}</td>
+                  <td>{inst.media_types.length > 0 ? inst.media_types.join(", ") : "global"}</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        inst.status === "missing_plugin" || inst.health.circuit_state === "open"
+                          ? "badge-error"
+                          : inst.status === "disabled"
+                            ? "badge-warning"
+                            : "badge-ok"
+                      }`}
+                    >
+                      {inst.status} / {inst.health.circuit_state}
+                    </span>
+                  </td>
+                  <td style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={() => resetCircuitMutation.mutate(inst.instance_id)}
+                      onClick={() => savedTestMutation.mutate(inst)}
                     >
-                      Reset Circuit
+                      Test
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => deleteMutation.mutate(inst.instance_id)}
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
+                    {inst.category === "indexers" ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={refreshCapsMutation.isPending}
+                        onClick={() => refreshCapsMutation.mutate(inst.instance_id)}
+                      >
+                        Refresh Capabilities
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => openEdit(inst)}
+                    >
+                      Edit
+                    </button>
+                    {inst.health.circuit_state !== "closed" ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => resetCircuitMutation.mutate(inst.instance_id)}
+                      >
+                        Reset Circuit
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => deleteMutation.mutate(inst.instance_id)}
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

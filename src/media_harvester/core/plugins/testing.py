@@ -15,15 +15,22 @@ from media_harvester.core.events import EventBus
 from media_harvester.core.plugins.contracts import (
     PLUGIN_API_VERSION,
     BasePlugin,
+    IndexerCapabilities,
+    IndexerPlugin,
+    PluginContext,
     PluginExecutionPolicy,
     PluginMetadata,
+    ReleaseCandidate,
+    ReleasePayload,
+    RssQuery,
+    SearchQuery,
 )
 from media_harvester.core.plugins.guard import (
     PluginCircuitOpenError,
     PluginExecutionError,
     PluginExecutionGuard,
 )
-from media_harvester.core.plugins.http import PluginRateLimitError
+from media_harvester.core.plugins.http import PluginRateLimitError, create_plugin_http_client
 from media_harvester.core.plugins.registry import PluginRegistry
 from media_harvester.core.plugins.schema import SECRET_MASK, get_secret_field_names
 from media_harvester.core.plugins.service import (
@@ -39,6 +46,7 @@ async def assert_plugin_contract_compliance(
     invalid_settings: dict[str, Any],
     tmp_path: Path,
     mock_transport: httpx.AsyncBaseTransport | None = None,
+    verify_indexer_payload: bool = False,
 ) -> None:
     """Shared contract compliance harness for Feature 002 and all subsequent plugins (003-011)."""
     # 1. Immutable metadata & API version
@@ -202,5 +210,57 @@ async def assert_plugin_contract_compliance(
 
         health_after_rl = await guard.get_health(created.instance_id)
         assert health_after_rl.rate_limited_until is not None
+
+        # 5. IndexerPlugin-specific contract assertions (Feature 003)
+        if issubclass(plugin_cls, IndexerPlugin):
+            import structlog
+
+            from media_harvester.core.indexers.payload import validate_release_payload
+
+            plugin_inst = plugin_cls()
+            validated_cfg = plugin_cls.config_schema.model_validate(valid_settings)
+            proto = plugin_inst.get_protocol(validated_cfg)
+            assert proto in ("torrent", "usenet")
+
+            async with create_plugin_http_client(
+                cfg, timeout_seconds=10.0, transport=mock_transport
+            ) as http_client:
+                ctx = PluginContext(
+                    instance_id=created.instance_id,
+                    plugin_id=meta.plugin_id,
+                    http_client=http_client,
+                    logger=structlog.get_logger(f"plugin.{meta.plugin_id}"),
+                )
+                caps = await plugin_inst.get_capabilities(validated_cfg, ctx)
+                assert isinstance(caps, IndexerCapabilities)
+                search_results = await plugin_inst.search(
+                    validated_cfg,
+                    ctx,
+                    SearchQuery(media_type="movies", query_text="The Matrix"),
+                    capabilities=caps,
+                )
+                assert isinstance(search_results, list)
+                assert all(isinstance(r, ReleaseCandidate) for r in search_results)
+                rss_results = await plugin_inst.fetch_rss(
+                    validated_cfg,
+                    ctx,
+                    RssQuery(media_type="movies"),
+                )
+                assert isinstance(rss_results, list)
+                assert all(isinstance(r, ReleaseCandidate) for r in rss_results)
+
+                if verify_indexer_payload and search_results:
+                    payload = await plugin_inst.fetch_release_payload(
+                        validated_cfg,
+                        ctx,
+                        search_results[0],
+                        max_descriptor_bytes=cfg.indexer_max_descriptor_bytes,
+                    )
+                    assert isinstance(payload, ReleasePayload)
+                    validate_release_payload(
+                        payload,
+                        expected_protocol=proto,
+                        max_descriptor_bytes=cfg.indexer_max_descriptor_bytes,
+                    )
     finally:
         await db.dispose()

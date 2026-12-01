@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type WorkspaceDescriptor } from "../api/client";
+import { InteractiveSearchPanel } from "../components/InteractiveSearchPanel";
 import { SecretField } from "../components/SecretField";
 
 interface WorkspaceShellProps {
@@ -97,6 +98,11 @@ export function WorkspaceShell({ workspace, tagline, hierarchyHint }: WorkspaceS
           {statusMsg ? <p role="status">{statusMsg}</p> : null}
         </form>
       </div>
+
+      <InteractiveSearchPanel
+        mediaType={workspace.media_type}
+        displayName={workspace.display_name}
+      />
     </section>
   );
 }

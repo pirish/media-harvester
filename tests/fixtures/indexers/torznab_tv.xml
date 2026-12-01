@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Prowlarr TV</title>
+    <item>
+      <title>Andor.S01E01.1080p.WEB-DL.DDP5.1-NTb</title>
+      <guid>torznab-tv-1</guid>
+      <link>https://prowlarr.example.test/download/tv-1.torrent</link>
+      <pubDate>Mon, 30 Nov 2026 17:00:00 +0000</pubDate>
+      <size>3221225472</size>
+      <torznab:attr name="category" value="5000" />
+      <torznab:attr name="category" value="5040" />
+      <torznab:attr name="seeders" value="60" />
+      <torznab:attr name="leechers" value="4" />
+    </item>
+  </channel>
+</rss>

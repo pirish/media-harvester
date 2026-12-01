@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>NZBGeek Audiobooks</title>
+    <item>
+      <title>Project.Hail.Mary.Audiobook.M4B-USENET</title>
+      <guid>newznab-audiobook-1</guid>
+      <link>https://nzb.example.test/getnzb/ab-1.nzb</link>
+      <pubDate>Mon, 30 Nov 2026 18:30:00 +0000</pubDate>
+      <newznab:attr name="category" value="3030" />
+      <newznab:attr name="size" value="536870912" />
+      <newznab:attr name="grabs" value="44" />
+    </item>
+  </channel>
+</rss>

@@ -213,6 +213,20 @@ class PluginInstance(Base, TimestampMixin):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    indexer_capabilities: Mapped[IndexerCapabilitiesCache | None] = relationship(
+        back_populates="instance",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    indexer_quota: Mapped[IndexerQuotaState | None] = relationship(
+        back_populates="instance",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    indexer_sync_states: Mapped[list[IndexerSyncState]] = relationship(
+        back_populates="instance",
+        cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
         CheckConstraint("priority >= 1 AND priority <= 100", name="ck_plugin_instances_priority"),
@@ -254,3 +268,75 @@ class PluginHealthState(Base):
     instance: Mapped[PluginInstance] = relationship(back_populates="health_state")
 
     __table_args__ = (Index("ix_plugin_health_states_circuit_state", "circuit_state"),)
+
+
+class IndexerCapabilitiesCache(Base):
+    __tablename__ = "indexer_capabilities_cache"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    capabilities_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    cached_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    instance: Mapped[PluginInstance] = relationship(back_populates="indexer_capabilities")
+
+
+class IndexerQuotaState(Base):
+    __tablename__ = "indexer_quota_states"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    queries_today: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    grabs_today: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    quota_reset_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pause_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    instance: Mapped[PluginInstance] = relationship(back_populates="indexer_quota")
+
+    __table_args__ = (
+        CheckConstraint("queries_today >= 0", name="ck_indexer_quota_queries_nonneg"),
+        CheckConstraint("grabs_today >= 0", name="ck_indexer_quota_grabs_nonneg"),
+        Index("ix_indexer_quota_states_paused_until", "paused_until"),
+    )
+
+
+class IndexerSyncState(Base):
+    __tablename__ = "indexer_sync_states"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    media_type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_seen_guid: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_seen_published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_item_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    instance: Mapped[PluginInstance] = relationship(back_populates="indexer_sync_states")
+
+    __table_args__ = (
+        CheckConstraint("last_item_count >= 0", name="ck_indexer_sync_item_count_nonneg"),
+        Index("ix_indexer_sync_states_media_type", "media_type"),
+    )

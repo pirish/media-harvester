@@ -181,6 +181,13 @@ class InstanceConfig(BaseSettings):
     plugin_http_verify_tls: bool = Field(default=True)
     plugin_http_user_agent: str = Field(default="MediaHarvester/0.1.0", min_length=1)
 
+    indexer_max_descriptor_bytes: int = Field(default=10_485_760, ge=1024)
+    indexer_search_cache_ttl_seconds: int = Field(default=300, ge=0)
+    indexer_search_cache_max_entries: int = Field(default=256, ge=1)
+    indexer_max_concurrency: int = Field(default=10, ge=1, le=64)
+    indexer_rss_sync_interval_seconds: int = Field(default=900, ge=30)
+    indexer_rss_max_pages: int = Field(default=5, ge=1, le=25)
+
     @classmethod
     def settings_customise_sources(
         cls,

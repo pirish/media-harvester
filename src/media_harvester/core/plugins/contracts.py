@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Literal, TypeVar
 
 import httpx
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from media_harvester.core.config import InstanceConfig, MediaType
 from media_harvester.core.db.engine import DatabaseManager
@@ -127,45 +127,203 @@ class BasePlugin[TConfig: PluginConfigSchema](ABC):
         """Verify connectivity and credentials within the host timeout guard."""
 
 
-class IndexerSearchQuery(BaseModel):
-    query: str = ""
+IndexerProtocol = Literal["torrent", "usenet"]
+SearchMode = Literal["automatic", "interactive", "rss"]
+ReleasePayloadKind = Literal["torrent_bytes", "magnet_uri", "nzb_bytes", "remote_url"]
+
+
+class IndexerCategory(BaseModel):
+    """Hierarchical category node advertised by an indexer."""
+
+    id: str
+    name: str
+    parent_id: str | None = None
+    subcategories: list[IndexerCategory] = Field(default_factory=list)
+
+
+class IndexerCapabilities(BaseModel):
+    """Discovered search modes, supported identifier params, limits, and category tree."""
+
+    supports_search: bool = True
+    supports_movie_search: bool = False
+    supports_tv_search: bool = False
+    supports_music_search: bool = False
+    supports_book_search: bool = False
+    supports_audio_search: bool = False
+    supported_params: dict[str, list[str]] = Field(default_factory=dict)
+    categories: list[IndexerCategory] = Field(default_factory=list)
+    default_limit: int = Field(default=100, ge=1)
+    max_limit: int = Field(default=100, ge=1)
+    cached_at: datetime | None = None
+
+
+class SearchQuery(BaseModel):
+    """Media-type-aware release search query (backward-compatible with IndexerSearchQuery)."""
+
     media_type: MediaType | None = None
-    categories: list[str] = Field(default_factory=list)
+    mode: SearchMode = "interactive"
+    query_text: str = Field(default="", validation_alias=AliasChoices("query_text", "query"))
     external_ids: dict[str, str] = Field(default_factory=dict)
+    season: int | None = Field(default=None, ge=0)
+    episode: int | None = Field(default=None, ge=0)
+    author: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    title: str | None = None
+    year: int | None = Field(default=None, ge=1850, le=2200)
+    categories: list[str] = Field(default_factory=list)
+    bypass_cache: bool = False
     limit: int = Field(default=100, ge=1, le=500)
+    offset: int = Field(default=0, ge=0)
+
+    @property
+    def query(self) -> str:
+        """Backward-compatible alias for query_text."""
+        return self.query_text
 
 
-class IndexerRelease(BaseModel):
+class RssQuery(BaseModel):
+    """Passive RSS feed polling request scoped to a single media domain."""
+
+    media_type: MediaType
+    categories: list[str] = Field(default_factory=list)
+    limit: int = Field(default=100, ge=1, le=500)
+    offset: int = Field(default=0, ge=0)
+
+
+class ReleaseCandidate(BaseModel):
+    """Canonical normalized release item emitted by Torrent, Usenet, and custom indexers."""
+
+    indexer_id: str = ""
+    indexer_name: str = ""
+    indexer_priority: int = Field(default=25, ge=1, le=100)
     guid: str
     title: str
-    download_url: str
-    protocol: Literal["torrent", "usenet"]
-    size_bytes: int | None = None
+    protocol: IndexerProtocol
+    size_bytes: int | None = Field(default=None, ge=0)
     published_at: datetime | None = None
-    seeders: int | None = None
-    leechers: int | None = None
+    age_hours: float | None = Field(default=None, ge=0.0)
+    download_url: str | None = None
+    magnet_uri: str | None = None
+    info_hash: str | None = None
     info_url: str | None = None
-    extra: dict[str, Any] = Field(default_factory=dict)
+    categories: list[str] = Field(default_factory=list)
+    seeders: int | None = Field(default=None, ge=0)
+    leechers: int | None = Field(default=None, ge=0)
+    grabs: int | None = Field(default=None, ge=0)
+    download_volume_factor: float | None = Field(default=None, ge=0.0)
+    upload_volume_factor: float | None = Field(default=None, ge=0.0)
+    minimum_seeders: int | None = Field(default=None, ge=0)
+    seed_ratio: float | None = Field(default=None, ge=0.0)
+    seed_time_minutes: int | None = Field(default=None, ge=0)
+    flags: list[str] = Field(default_factory=list)
+    raw_attributes: dict[str, Any] = Field(
+        default_factory=dict,
+        validation_alias=AliasChoices("raw_attributes", "extra"),
+    )
+
+
+class ReleasePayload(BaseModel):
+    """Validated, size-capped descriptor artifact returned by fetch_release_payload."""
+
+    kind: ReleasePayloadKind
+    filename: str | None = None
+    content_bytes: bytes | None = None
+    magnet_uri: str | None = None
+    remote_url: str | None = None
+    info_hash: str | None = None
+    info_hash_v2: str | None = None
+    size_bytes: int = Field(default=0, ge=0)
+
+
+# Backward-compatible aliases preserved from Feature 002
+IndexerSearchQuery = SearchQuery
+IndexerRelease = ReleaseCandidate
 
 
 class IndexerPlugin(BasePlugin[TConfig], ABC):
-    """Contract for torrent and usenet release discovery indexers."""
+    """Contract for torrent, usenet, and custom website release discovery indexers."""
+
+    protocol: ClassVar[IndexerProtocol] = "torrent"
+
+    def get_protocol(self, config: TConfig) -> IndexerProtocol:
+        """Return effective protocol for this plugin instance."""
+        configured = getattr(config, "protocol", None)
+        if configured in ("torrent", "usenet"):
+            return configured  # type: ignore[no-any-return]
+        return self.protocol
+
+    async def get_capabilities(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+    ) -> IndexerCapabilities:
+        """Discover supported search modes, parameters, pagination limits, and categories."""
+        return IndexerCapabilities(
+            supports_search=True,
+            supported_params={"search": ["q"]},
+        )
 
     @abstractmethod
     async def search(
         self,
         config: TConfig,
         ctx: PluginContext,
-        query: IndexerSearchQuery,
-    ) -> list[IndexerRelease]: ...
+        query: SearchQuery,
+        *,
+        capabilities: IndexerCapabilities | None = None,
+    ) -> list[ReleaseCandidate]: ...
 
-    @abstractmethod
+    async def fetch_rss(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        query: RssQuery,
+    ) -> list[ReleaseCandidate]:
+        """Fetch passive RSS items (defaults to legacy rss_sync when overridden)."""
+        if type(self).rss_sync is not IndexerPlugin.rss_sync:
+            return await self.rss_sync(config, ctx, categories=query.categories)
+        return await self.search(
+            config,
+            ctx,
+            SearchQuery(
+                media_type=query.media_type,
+                mode="rss",
+                categories=list(query.categories),
+                limit=query.limit,
+                offset=query.offset,
+            ),
+        )
+
     async def rss_sync(
         self,
         config: TConfig,
         ctx: PluginContext,
         categories: Sequence[str] = (),
-    ) -> list[IndexerRelease]: ...
+    ) -> list[ReleaseCandidate]:
+        """Legacy Feature 002 RSS hook delegating to fetch_rss."""
+        return await self.fetch_rss(
+            config,
+            ctx,
+            RssQuery(media_type="movies", categories=list(categories)),
+        )
+
+    async def fetch_release_payload(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        candidate: ReleaseCandidate,
+        *,
+        max_descriptor_bytes: int = 10_485_760,
+    ) -> ReleasePayload:
+        """Fetch & validate ONLY a size-capped .torrent, magnet:, or .nzb descriptor."""
+        from media_harvester.core.indexers.payload import fetch_and_validate_descriptor
+
+        return await fetch_and_validate_descriptor(
+            http_client=ctx.http_client,
+            candidate=candidate,
+            max_descriptor_bytes=max_descriptor_bytes,
+        )
 
 
 class DownloadSubmitRequest(BaseModel):

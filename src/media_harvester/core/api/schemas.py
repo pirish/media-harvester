@@ -11,6 +11,7 @@ from media_harvester.core.health.contracts import HealthSeverity
 from media_harvester.core.modules.contracts import MediaModuleDescriptor
 from media_harvester.core.plugins.contracts import (
     CircuitState,
+    IndexerProtocol,
     PluginCategory,
     PluginExecutionPolicy,
     PluginInstanceStatus,
@@ -277,3 +278,131 @@ class FieldValidationErrorResponse(BaseModel):
     detail: str
     code: str
     field_errors: dict[str, list[str]]
+
+
+class IndexerCategorySchema(BaseModel):
+    id: str
+    name: str
+    parent_id: str | None = None
+    subcategories: list[IndexerCategorySchema] = Field(default_factory=list)
+
+
+class IndexerCapabilitiesResponse(BaseModel):
+    supports_search: bool
+    supports_movie_search: bool
+    supports_tv_search: bool
+    supports_music_search: bool
+    supports_book_search: bool
+    supports_audio_search: bool
+    supported_params: dict[str, list[str]] = Field(default_factory=dict)
+    categories: list[IndexerCategorySchema] = Field(default_factory=list)
+    default_limit: int = Field(ge=1)
+    max_limit: int = Field(ge=1)
+    cached_at: datetime | None = None
+
+
+class IndexerQuotaStateResponse(BaseModel):
+    instance_id: str
+    queries_today: int = Field(ge=0)
+    grabs_today: int = Field(ge=0)
+    max_daily_queries: int | None = None
+    max_daily_grabs: int | None = None
+    quota_reset_at: datetime
+    paused_until: datetime | None = None
+    pause_reason: str | None = None
+
+
+class IndexerSyncStateResponse(BaseModel):
+    instance_id: str
+    media_type: MediaType
+    last_seen_guid: str | None = None
+    last_seen_published_at: datetime | None = None
+    last_synced_at: datetime | None = None
+    last_item_count: int = Field(ge=0)
+
+
+class IndexerSummaryResponse(BaseModel):
+    instance_id: str
+    plugin_id: str
+    display_name: str
+    protocol: IndexerProtocol
+    enabled: bool
+    priority: int = Field(ge=1, le=100)
+    status: PluginInstanceStatus
+    media_types: list[MediaType]
+    enable_rss: bool
+    enable_automatic_search: bool
+    enable_interactive_search: bool
+    capabilities: IndexerCapabilitiesResponse | None = None
+    quota: IndexerQuotaStateResponse
+    sync_states: list[IndexerSyncStateResponse] = Field(default_factory=list)
+
+
+class IndexerTestResponse(BaseModel):
+    ok: bool
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    latency_ms: int | None = None
+    capabilities: IndexerCapabilitiesResponse | None = None
+
+
+class MediaSearchRequest(BaseModel):
+    mode: Literal["interactive", "automatic"] = "interactive"
+    query_text: str = ""
+    external_ids: dict[str, str] = Field(default_factory=dict)
+    season: int | None = Field(default=None, ge=0)
+    episode: int | None = Field(default=None, ge=0)
+    author: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    title: str | None = None
+    year: int | None = Field(default=None, ge=1850, le=2200)
+    categories: list[str] = Field(default_factory=list)
+    bypass_cache: bool = False
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class IndexerSearchWarningResponse(BaseModel):
+    indexer_id: str
+    indexer_name: str
+    code: str
+    message: str
+
+
+class ReleaseCandidateResponse(BaseModel):
+    indexer_id: str
+    indexer_name: str
+    indexer_priority: int
+    guid: str
+    title: str
+    protocol: IndexerProtocol
+    size_bytes: int | None = None
+    published_at: datetime | None = None
+    age_hours: float | None = None
+    download_url: str | None = None
+    magnet_uri: str | None = None
+    info_hash: str | None = None
+    info_url: str | None = None
+    categories: list[str] = Field(default_factory=list)
+    seeders: int | None = None
+    leechers: int | None = None
+    grabs: int | None = None
+    download_volume_factor: float | None = None
+    upload_volume_factor: float | None = None
+    minimum_seeders: int | None = None
+    seed_ratio: float | None = None
+    seed_time_minutes: int | None = None
+    flags: list[str] = Field(default_factory=list)
+    raw_attributes: dict[str, Any] = Field(default_factory=dict)
+
+
+class MediaSearchResponse(BaseModel):
+    media_type: MediaType
+    mode: Literal["interactive", "automatic"]
+    candidates: list[ReleaseCandidateResponse] = Field(default_factory=list)
+    warnings: list[IndexerSearchWarningResponse] = Field(default_factory=list)
+    notice: str | None = None
+    indexers_queried: int = Field(ge=0)
+    indexers_succeeded: int = Field(ge=0)
+    cache_hits: int = Field(ge=0)
+    elapsed_ms: int = Field(ge=0)
