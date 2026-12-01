@@ -1,0 +1,966 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester Download Client Orchestration API
+  version: 0.1.0
+  description: >-
+    Feature 004 Download Client management, Remote Path Mapping management,
+    and per-enabled-media Grab, Queue, Delay Profile, Blocklist, and History APIs.
+paths:
+  /api/v1/download-clients:
+    get:
+      operationId: listDownloadClients
+      summary: "List configured download clients with protocol, categories, and cleanup policy"
+      tags: [download-clients]
+      parameters:
+        - name: media_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      responses:
+        "200":
+          description: Download clients visible to the current principal
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DownloadClientSummaryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/download-clients/{instance_id}:
+    get:
+      operationId: getDownloadClient
+      summary: "Get operational details for a configured download client"
+      tags: [download-clients]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Download client summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClientSummaryResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/download-clients/{instance_id}/test:
+    post:
+      operationId: testDownloadClient
+      summary: "Test download client connectivity, version, and categories"
+      tags: [download-clients]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Download client test result with discovered categories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadClientTestResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/download-clients/{instance_id}/categories:
+    get:
+      operationId: getDownloadClientCategories
+      summary: "Query available categories directly from the configured download client"
+      tags: [download-clients]
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Discovered category names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          description: External download client unreachable or returned an error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/remote-path-mappings:
+    get:
+      operationId: listRemotePathMappings
+      summary: "List configured Remote Path Mappings"
+      tags: [remote-path-mappings]
+      responses:
+        "200":
+          description: Remote path translation rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RemotePathMappingResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createRemotePathMapping
+      summary: "Create a Remote Path Mapping rule (admin only)"
+      tags: [remote-path-mappings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemotePathMappingCreateRequest"
+      responses:
+        "201":
+          description: Created mapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RemotePathMappingResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/remote-path-mappings/{mapping_id}:
+    delete:
+      operationId: deleteRemotePathMapping
+      summary: "Delete a Remote Path Mapping rule (admin only)"
+      tags: [remote-path-mappings]
+      parameters:
+        - name: mapping_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/grab:
+    post:
+      operationId: grabMediaRelease
+      summary: "Delegate a release candidate to the best healthy download client"
+      description: >-
+        Mounted strictly on enabled media domains (404 when disabled). Interactive
+        manual grabs always bypass Delay Profiles; automatic grabs apply Delay Profiles.
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrabReleaseRequest"
+      responses:
+        "201":
+          description: Release queued or placed in pending_delay
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackedDownloadResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Release is blocklisted for this media type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Descriptor fetch failed or no healthy download client available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/{media_type}/queue:
+    get:
+      operationId: listMediaQueue
+      summary: "List active, pending, completed, and blocked downloads for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: include_finished
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Tracked download items for this media domain
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrackedDownloadResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/queue/sync:
+    post:
+      operationId: syncMediaQueue
+      summary: "Trigger an immediate Queue Sync cycle for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      responses:
+        "200":
+          description: Updated queue summary after polling clients
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueSyncResultResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/queue/{download_id}:
+    delete:
+      operationId: removeMediaQueueItem
+      summary: "Remove a queued download with optional client deletion, blocklist, and replacement search"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: download_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: remove_from_client
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: delete_files
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: blocklist
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: search_for_replacement
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Removed
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/blocklist:
+    get:
+      operationId: listMediaBlocklist
+      summary: "List blocklisted releases for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      responses:
+        "200":
+          description: Blocklist entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BlocklistEntryResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/blocklist/{entry_id}:
+    delete:
+      operationId: deleteMediaBlocklistEntry
+      summary: "Remove an entry from a media domain blocklist"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/delay-profiles:
+    get:
+      operationId: listMediaDelayProfiles
+      summary: "List ordered Delay Profiles for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      responses:
+        "200":
+          description: Ordered Delay Profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DelayProfileResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createMediaDelayProfile
+      summary: "Create a Delay Profile for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DelayProfileUpsertRequest"
+      responses:
+        "201":
+          description: Created Delay Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DelayProfileResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/delay-profiles/{profile_id}:
+    put:
+      operationId: updateMediaDelayProfile
+      summary: "Update a Delay Profile for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DelayProfileUpsertRequest"
+      responses:
+        "200":
+          description: Updated Delay Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DelayProfileResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteMediaDelayProfile
+      summary: "Delete a Delay Profile for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/download-history:
+    get:
+      operationId: listMediaDownloadHistory
+      summary: "List immutable download orchestration history events for an enabled media domain"
+      tags: [downloads]
+      parameters:
+        - name: media_type
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/MediaType"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Download history audit events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DownloadHistoryEventResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient RBAC permissions
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found or media domain disabled
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    MediaType:
+      type: string
+      enum: [movies, audiobooks, tv, music, books]
+
+    DownloadProtocol:
+      type: string
+      enum: [torrent, usenet]
+
+    TrackedDownloadStatus:
+      type: string
+      enum:
+        - pending_delay
+        - queued
+        - downloading
+        - paused
+        - completed_pending_import
+        - importing
+        - imported
+        - failed
+        - import_blocked
+        - removed
+
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+
+    DownloadClientCapabilitiesSchema:
+      type: object
+      required:
+        - supports_categories
+        - supports_tags
+        - supports_priority
+        - supports_paused_start
+        - supports_seed_limits
+        - supports_remove_with_data
+        - supports_history
+      properties:
+        supports_categories:
+          type: boolean
+        supports_tags:
+          type: boolean
+        supports_priority:
+          type: boolean
+        supports_paused_start:
+          type: boolean
+        supports_seed_limits:
+          type: boolean
+        supports_remove_with_data:
+          type: boolean
+        supports_history:
+          type: boolean
+
+    DownloadClientSummaryResponse:
+      type: object
+      required:
+        - instance_id
+        - plugin_id
+        - display_name
+        - protocol
+        - host
+        - enabled
+        - priority
+        - status
+        - media_types
+        - remove_completed
+        - remove_failed
+        - remove_data
+        - categories_by_media_type
+        - capabilities
+      properties:
+        instance_id:
+          type: string
+        plugin_id:
+          type: string
+        display_name:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        host:
+          type: string
+        enabled:
+          type: boolean
+        priority:
+          type: integer
+        status:
+          type: string
+          enum: [active, disabled, missing_plugin]
+        media_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaType"
+        remove_completed:
+          type: boolean
+        remove_failed:
+          type: boolean
+        remove_data:
+          type: boolean
+        categories_by_media_type:
+          type: object
+          additionalProperties:
+            type: string
+        capabilities:
+          $ref: "#/components/schemas/DownloadClientCapabilitiesSchema"
+
+    DownloadClientTestResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        latency_ms:
+          type: [integer, "null"]
+        categories:
+          type: array
+          items:
+            type: string
+
+    RemotePathMappingCreateRequest:
+      type: object
+      required: [host, remote_path, local_path]
+      properties:
+        host:
+          type: string
+          minLength: 1
+        remote_path:
+          type: string
+          minLength: 1
+        local_path:
+          type: string
+          minLength: 1
+
+    RemotePathMappingResponse:
+      type: object
+      required: [mapping_id, host, remote_path, local_path, created_at, updated_at]
+      properties:
+        mapping_id:
+          type: string
+        host:
+          type: string
+        remote_path:
+          type: string
+        local_path:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    GrabReleaseRequest:
+      type: object
+      required: [indexer_id, guid, title, protocol]
+      properties:
+        indexer_id:
+          type: string
+        guid:
+          type: string
+        title:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        download_url:
+          type: [string, "null"]
+        magnet_uri:
+          type: [string, "null"]
+        info_hash:
+          type: [string, "null"]
+        size_bytes:
+          type: [integer, "null"]
+        seed_ratio:
+          type: [number, "null"]
+        seed_time_minutes:
+          type: [integer, "null"]
+        media_item_id:
+          type: [string, "null"]
+        is_interactive:
+          type: boolean
+          default: true
+        is_highest_quality:
+          type: boolean
+          default: false
+        custom_format_score:
+          type: [integer, "null"]
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+        force_bypass_blocklist:
+          type: boolean
+          default: false
+
+    TrackedDownloadResponse:
+      type: object
+      required:
+        - download_id
+        - media_type
+        - client_name
+        - protocol
+        - release_title
+        - category
+        - progress_percent
+        - status
+        - seeding_complete
+        - is_orphan
+        - warnings
+        - created_at
+        - updated_at
+      properties:
+        download_id:
+          type: string
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        media_item_id:
+          type: [string, "null"]
+        client_instance_id:
+          type: [string, "null"]
+        client_name:
+          type: string
+        external_download_id:
+          type: [string, "null"]
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        indexer_id:
+          type: [string, "null"]
+        release_guid:
+          type: [string, "null"]
+        info_hash:
+          type: [string, "null"]
+        release_title:
+          type: string
+        category:
+          type: string
+        size_bytes:
+          type: [integer, "null"]
+        remaining_bytes:
+          type: [integer, "null"]
+        progress_percent:
+          type: number
+        eta_seconds:
+          type: [integer, "null"]
+        status:
+          $ref: "#/components/schemas/TrackedDownloadStatus"
+        remote_output_path:
+          type: [string, "null"]
+        mapped_local_path:
+          type: [string, "null"]
+        seeding_complete:
+          type: boolean
+        is_orphan:
+          type: boolean
+        delay_until:
+          type: [string, "null"]
+          format: date-time
+        warnings:
+          type: array
+          items:
+            type: string
+        failure_reason:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    QueueSyncResultResponse:
+      type: object
+      required:
+        - media_type
+        - clients_polled
+        - promoted_from_delay
+        - completed_ready
+        - failed_handled
+        - import_blocked
+        - orphans_detected
+        - warnings
+      properties:
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        clients_polled:
+          type: integer
+        promoted_from_delay:
+          type: integer
+        completed_ready:
+          type: integer
+        failed_handled:
+          type: integer
+        import_blocked:
+          type: integer
+        orphans_detected:
+          type: integer
+        warnings:
+          type: array
+          items:
+            type: string
+
+    BlocklistEntryResponse:
+      type: object
+      required: [entry_id, media_type, release_title, protocol, reason, source, created_at]
+      properties:
+        entry_id:
+          type: string
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        indexer_id:
+          type: [string, "null"]
+        release_guid:
+          type: [string, "null"]
+        info_hash:
+          type: [string, "null"]
+        release_title:
+          type: string
+        size_bytes:
+          type: [integer, "null"]
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        reason:
+          type: string
+        source:
+          type: string
+          enum: [automatic, manual]
+        created_at:
+          type: string
+          format: date-time
+
+    DelayProfileUpsertRequest:
+      type: object
+      required: [name, preferred_protocol]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        order_index:
+          type: integer
+          minimum: 1
+          default: 10
+        preferred_protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        usenet_delay_minutes:
+          type: integer
+          minimum: 0
+          default: 0
+        torrent_delay_minutes:
+          type: integer
+          minimum: 0
+          default: 0
+        bypass_if_highest_quality:
+          type: boolean
+          default: true
+        bypass_if_above_custom_format_score:
+          type: [integer, "null"]
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+        enabled:
+          type: boolean
+          default: true
+
+    DelayProfileResponse:
+      type: object
+      required:
+        - profile_id
+        - media_type
+        - name
+        - order_index
+        - preferred_protocol
+        - usenet_delay_minutes
+        - torrent_delay_minutes
+        - bypass_if_highest_quality
+        - tags
+        - enabled
+        - created_at
+        - updated_at
+      properties:
+        profile_id:
+          type: string
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        name:
+          type: string
+        order_index:
+          type: integer
+        preferred_protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        usenet_delay_minutes:
+          type: integer
+        torrent_delay_minutes:
+          type: integer
+        bypass_if_highest_quality:
+          type: boolean
+        bypass_if_above_custom_format_score:
+          type: [integer, "null"]
+        tags:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    DownloadHistoryEventResponse:
+      type: object
+      required: [event_id, media_type, event_type, release_title, protocol, details, created_at]
+      properties:
+        event_id:
+          type: string
+        media_type:
+          $ref: "#/components/schemas/MediaType"
+        download_id:
+          type: [string, "null"]
+        client_instance_id:
+          type: [string, "null"]
+        event_type:
+          type: string
+          enum: [grabbed, completed, failed, removed, blocklisted]
+        release_title:
+          type: string
+        protocol:
+          $ref: "#/components/schemas/DownloadProtocol"
+        details:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time

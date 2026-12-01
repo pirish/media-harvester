@@ -4,9 +4,11 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -339,4 +341,130 @@ class IndexerSyncState(Base):
     __table_args__ = (
         CheckConstraint("last_item_count >= 0", name="ck_indexer_sync_item_count_nonneg"),
         Index("ix_indexer_sync_states_media_type", "media_type"),
+    )
+
+
+class RemotePathMapping(Base, TimestampMixin):
+    __tablename__ = "remote_path_mappings"
+
+    mapping_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    host: Mapped[str] = mapped_column(String(255), nullable=False)
+    remote_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    local_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+
+    __table_args__ = (Index("ix_remote_path_mappings_host", "host"),)
+
+
+class TrackedDownload(Base, TimestampMixin):
+    __tablename__ = "tracked_downloads"
+
+    download_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    media_item_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    client_instance_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    client_name: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    external_download_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False)
+    indexer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    release_guid: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    info_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    release_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    category: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    remaining_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    progress_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    eta_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    remote_output_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    mapped_local_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    seeding_complete: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_orphan: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    delay_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pending_payload_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "size_bytes IS NULL OR size_bytes >= 0", name="ck_tracked_downloads_size_nonneg"
+        ),
+        CheckConstraint(
+            "remaining_bytes IS NULL OR remaining_bytes >= 0",
+            name="ck_tracked_downloads_remaining_nonneg",
+        ),
+        Index("ix_tracked_downloads_media_status", "media_type", "status"),
+        Index("ix_tracked_downloads_client_ext", "client_instance_id", "external_download_id"),
+        Index("ix_tracked_downloads_media_item", "media_type", "media_item_id"),
+    )
+
+
+class DelayProfile(Base, TimestampMixin):
+    __tablename__ = "delay_profiles"
+
+    profile_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    preferred_protocol: Mapped[str] = mapped_column(String(16), default="usenet", nullable=False)
+    usenet_delay_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    torrent_delay_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    bypass_if_highest_quality: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    bypass_if_above_custom_format_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("order_index >= 1", name="ck_delay_profiles_order_pos"),
+        CheckConstraint("usenet_delay_minutes >= 0", name="ck_delay_profiles_usenet_nonneg"),
+        CheckConstraint("torrent_delay_minutes >= 0", name="ck_delay_profiles_torrent_nonneg"),
+        Index("ix_delay_profiles_media_order", "media_type", "order_index"),
+    )
+
+
+class BlocklistEntry(Base):
+    __tablename__ = "blocklist_entries"
+
+    entry_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    indexer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    release_guid: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    info_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    release_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    normalized_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    source: Mapped[str] = mapped_column(String(32), default="automatic", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_blocklist_media_guid", "media_type", "indexer_id", "release_guid"),
+        Index("ix_blocklist_media_hash", "media_type", "info_hash"),
+        Index("ix_blocklist_media_title_proto", "media_type", "normalized_title", "protocol"),
+    )
+
+
+class DownloadHistoryEvent(Base):
+    __tablename__ = "download_history_events"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    download_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    client_instance_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    release_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_download_history_media_created", "media_type", "created_at"),
     )

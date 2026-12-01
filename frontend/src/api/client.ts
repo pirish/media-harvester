@@ -359,6 +359,186 @@ export interface MediaSearchResponse {
   elapsed_ms: number;
 }
 
+export type DownloadProtocol = "torrent" | "usenet";
+
+export type TrackedDownloadStatus =
+  | "pending_delay"
+  | "queued"
+  | "downloading"
+  | "paused"
+  | "completed_pending_import"
+  | "importing"
+  | "imported"
+  | "failed"
+  | "import_blocked"
+  | "removed";
+
+export type DownloadHistoryEventType =
+  | "grabbed"
+  | "completed"
+  | "failed"
+  | "removed"
+  | "blocklisted";
+
+export interface DownloadClientCapabilities {
+  supports_categories: boolean;
+  supports_tags: boolean;
+  supports_priority: boolean;
+  supports_paused_start: boolean;
+  supports_seed_limits: boolean;
+  supports_remove_with_data: boolean;
+  supports_history: boolean;
+}
+
+export interface DownloadClientSummary {
+  instance_id: string;
+  plugin_id: string;
+  display_name: string;
+  protocol: DownloadProtocol;
+  host: string;
+  enabled: boolean;
+  priority: number;
+  status: "active" | "disabled" | "missing_plugin";
+  media_types: MediaType[];
+  remove_completed: boolean;
+  remove_failed: boolean;
+  remove_data: boolean;
+  categories_by_media_type: Record<string, string>;
+  capabilities: DownloadClientCapabilities;
+}
+
+export interface DownloadClientTestResponse extends ConnectionTestResponse {
+  categories: string[];
+}
+
+export interface RemotePathMapping {
+  mapping_id: string;
+  host: string;
+  remote_path: string;
+  local_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RemotePathMappingCreate {
+  host: string;
+  remote_path: string;
+  local_path: string;
+}
+
+export interface GrabReleaseRequest {
+  indexer_id: string;
+  guid: string;
+  title: string;
+  protocol: DownloadProtocol;
+  download_url?: string | null;
+  magnet_uri?: string | null;
+  info_hash?: string | null;
+  size_bytes?: number | null;
+  seed_ratio?: number | null;
+  seed_time_minutes?: number | null;
+  media_item_id?: string | null;
+  is_interactive?: boolean;
+  is_highest_quality?: boolean;
+  custom_format_score?: number | null;
+  tags?: string[];
+  force_bypass_blocklist?: boolean;
+}
+
+export interface TrackedDownload {
+  download_id: string;
+  media_type: MediaType;
+  media_item_id: string | null;
+  client_instance_id: string | null;
+  client_name: string;
+  external_download_id: string | null;
+  protocol: DownloadProtocol;
+  indexer_id: string | null;
+  release_guid: string | null;
+  info_hash: string | null;
+  release_title: string;
+  category: string;
+  size_bytes: number | null;
+  remaining_bytes: number | null;
+  progress_percent: number;
+  eta_seconds: number | null;
+  status: TrackedDownloadStatus;
+  remote_output_path: string | null;
+  mapped_local_path: string | null;
+  seeding_complete: boolean;
+  is_orphan: boolean;
+  delay_until: string | null;
+  warnings: string[];
+  failure_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QueueSyncResult {
+  media_type: MediaType;
+  clients_polled: number;
+  promoted_from_delay: number;
+  completed_ready: number;
+  failed_handled: number;
+  import_blocked: number;
+  orphans_detected: number;
+  warnings: string[];
+}
+
+export interface BlocklistEntry {
+  entry_id: string;
+  media_type: MediaType;
+  indexer_id: string | null;
+  release_guid: string | null;
+  info_hash: string | null;
+  release_title: string;
+  size_bytes: number | null;
+  protocol: DownloadProtocol;
+  reason: string;
+  source: "automatic" | "manual";
+  created_at: string;
+}
+
+export interface DelayProfile {
+  profile_id: string;
+  media_type: MediaType;
+  name: string;
+  order_index: number;
+  preferred_protocol: DownloadProtocol;
+  usenet_delay_minutes: number;
+  torrent_delay_minutes: number;
+  bypass_if_highest_quality: boolean;
+  bypass_if_above_custom_format_score: number | null;
+  tags: string[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DelayProfileCreate {
+  name: string;
+  order_index?: number;
+  preferred_protocol?: DownloadProtocol;
+  usenet_delay_minutes?: number;
+  torrent_delay_minutes?: number;
+  bypass_if_highest_quality?: boolean;
+  bypass_if_above_custom_format_score?: number | null;
+  tags?: string[];
+  enabled?: boolean;
+}
+
+export interface DownloadHistoryEvent {
+  event_id: string;
+  media_type: MediaType;
+  download_id: string | null;
+  client_instance_id: string | null;
+  event_type: DownloadHistoryEventType;
+  release_title: string;
+  protocol: DownloadProtocol;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   fieldErrors?: Record<string, string[]>;
@@ -555,4 +735,81 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  fetchDownloadClients: (mediaType?: MediaType) =>
+    requestJson<DownloadClientSummary[]>(
+      mediaType
+        ? `/api/v1/download-clients?media_type=${encodeURIComponent(mediaType)}`
+        : "/api/v1/download-clients",
+    ),
+  testDownloadClient: (instanceId: string) =>
+    requestJson<DownloadClientTestResponse>(
+      `/api/v1/download-clients/${encodeURIComponent(instanceId)}/test`,
+      { method: "POST" },
+    ),
+  fetchDownloadClientCategories: (instanceId: string) =>
+    requestJson<string[]>(
+      `/api/v1/download-clients/${encodeURIComponent(instanceId)}/categories`,
+    ),
+  fetchRemotePathMappings: () =>
+    requestJson<RemotePathMapping[]>("/api/v1/remote-path-mappings"),
+  createRemotePathMapping: (payload: RemotePathMappingCreate) =>
+    requestJson<RemotePathMapping>("/api/v1/remote-path-mappings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteRemotePathMapping: (mappingId: string) =>
+    requestJson<void>(`/api/v1/remote-path-mappings/${encodeURIComponent(mappingId)}`, {
+      method: "DELETE",
+    }),
+  grabMediaRelease: (mediaType: MediaType, payload: GrabReleaseRequest) =>
+    requestJson<TrackedDownload>(`/api/v1/${encodeURIComponent(mediaType)}/grab`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  fetchMediaQueue: (mediaType: MediaType, includeFinished = false) =>
+    requestJson<TrackedDownload[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/queue?include_finished=${includeFinished ? "true" : "false"}`,
+    ),
+  syncMediaQueue: (mediaType: MediaType) =>
+    requestJson<QueueSyncResult>(`/api/v1/${encodeURIComponent(mediaType)}/queue/sync`, {
+      method: "POST",
+    }),
+  removeMediaQueueItem: (
+    mediaType: MediaType,
+    downloadId: string,
+    opts?: { blocklist?: boolean; search_for_replacement?: boolean; delete_files?: boolean },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.blocklist) params.set("blocklist", "true");
+    if (opts?.search_for_replacement) params.set("search_for_replacement", "true");
+    if (opts?.delete_files) params.set("delete_files", "true");
+    const qs = params.toString();
+    return requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/queue/${encodeURIComponent(downloadId)}${qs ? `?${qs}` : ""}`,
+      { method: "DELETE" },
+    );
+  },
+  fetchMediaBlocklist: (mediaType: MediaType) =>
+    requestJson<BlocklistEntry[]>(`/api/v1/${encodeURIComponent(mediaType)}/blocklist`),
+  deleteMediaBlocklistEntry: (mediaType: MediaType, entryId: string) =>
+    requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/blocklist/${encodeURIComponent(entryId)}`,
+      { method: "DELETE" },
+    ),
+  fetchMediaDelayProfiles: (mediaType: MediaType) =>
+    requestJson<DelayProfile[]>(`/api/v1/${encodeURIComponent(mediaType)}/delay-profiles`),
+  createMediaDelayProfile: (mediaType: MediaType, payload: DelayProfileCreate) =>
+    requestJson<DelayProfile>(`/api/v1/${encodeURIComponent(mediaType)}/delay-profiles`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteMediaDelayProfile: (mediaType: MediaType, profileId: string) =>
+    requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/delay-profiles/${encodeURIComponent(profileId)}`,
+      { method: "DELETE" },
+    ),
+  fetchMediaDownloadHistory: (mediaType: MediaType, limit = 100) =>
+    requestJson<DownloadHistoryEvent[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/download-history?limit=${limit}`,
+    ),
 };

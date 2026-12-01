@@ -326,11 +326,41 @@ class IndexerPlugin(BasePlugin[TConfig], ABC):
         )
 
 
-class DownloadSubmitRequest(BaseModel):
-    """Delegation-only descriptor passed to an external download client (Principle I)."""
+DownloadProtocol = Literal["torrent", "usenet"]
+DownloadPriority = Literal["low", "normal", "high", "force"]
+
+
+class DownloadClientCapabilities(BaseModel):
+    """Declared optional capabilities advertised by a DownloadClientPlugin."""
+
+    supports_categories: bool = True
+    supports_tags: bool = False
+    supports_priority: bool = False
+    supports_paused_start: bool = True
+    supports_seed_limits: bool = False
+    supports_remove_with_data: bool = True
+    supports_history: bool = False
+
+
+class DownloadOptions(BaseModel):
+    """Delegated submission options passed alongside a validated ReleasePayload."""
 
     title: str
-    protocol: Literal["torrent", "usenet"]
+    category: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    priority: DownloadPriority = "normal"
+    paused: bool = False
+    sequential: bool = False
+    first_last_piece_prio: bool = False
+    ratio_limit: float | None = Field(default=None, ge=0.0)
+    seeding_time_limit_minutes: int | None = Field(default=None, ge=0)
+
+
+class DownloadSubmitRequest(BaseModel):
+    """Legacy Feature 002 delegation request bridged cleanly to DownloadOptions."""
+
+    title: str
+    protocol: DownloadProtocol
     download_url: str | None = None
     magnet_uri: str | None = None
     payload_bytes: bytes | None = None
@@ -347,33 +377,153 @@ class DownloadSubmissionResult(BaseModel):
 class DownloadQueueItem(BaseModel):
     external_id: str
     title: str
-    protocol: Literal["torrent", "usenet"]
+    protocol: DownloadProtocol
     status: str
     progress_percent: float = 0.0
     category: str | None = None
     output_path: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    remaining_bytes: int | None = Field(default=None, ge=0)
+    eta_seconds: int | None = Field(default=None, ge=0)
+    seeding_complete: bool = False
+    failure_reason: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    raw_state: str | None = None
+
+
+class DownloadHistoryItem(BaseModel):
+    external_id: str
+    title: str
+    protocol: DownloadProtocol
+    status: Literal["completed", "failed", "removed"]
+    category: str | None = None
+    output_path: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    failure_reason: str | None = None
+    seeding_complete: bool = True
+    completed_at: datetime | None = None
 
 
 class DownloadClientPlugin(BasePlugin[TConfig], ABC):
     """Strictly delegation-only contract for external download clients (zero direct transfers)."""
 
-    @abstractmethod
+    protocol: ClassVar[DownloadProtocol] = "torrent"
+    client_capabilities: ClassVar[DownloadClientCapabilities] = DownloadClientCapabilities()
+
+    def get_protocol(self, config: TConfig) -> DownloadProtocol:
+        configured = getattr(config, "protocol", None)
+        if configured in ("torrent", "usenet"):
+            return configured  # type: ignore[no-any-return]
+        return self.protocol
+
+    async def get_categories(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+    ) -> list[str]:
+        """Discover categories configured on the external download client."""
+        return []
+
+    async def add_download(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        payload: ReleasePayload,
+        options: DownloadOptions,
+    ) -> DownloadSubmissionResult:
+        """Delegate a validated ReleasePayload to the external client (Principle I)."""
+        if type(self).submit_grab is not DownloadClientPlugin.submit_grab:
+            legacy = DownloadSubmitRequest(
+                title=options.title,
+                protocol=self.get_protocol(config),
+                download_url=payload.remote_url,
+                magnet_uri=payload.magnet_uri,
+                payload_bytes=payload.content_bytes,
+                category=options.category,
+                paused=options.paused,
+            )
+            return await self.submit_grab(config, ctx, legacy)
+        raise NotImplementedError("DownloadClientPlugin subclasses must implement add_download")
+
+    async def get_queue(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        categories: Sequence[str] = (),
+    ) -> list[DownloadQueueItem]:
+        """Poll active downloads filtered strictly to requested categories."""
+        if type(self).list_queue is not DownloadClientPlugin.list_queue:
+            if not categories:
+                return await self.list_queue(config, ctx, category=None)
+            combined: list[DownloadQueueItem] = []
+            for cat in categories:
+                combined.extend(await self.list_queue(config, ctx, category=cat))
+            return combined
+        raise NotImplementedError("DownloadClientPlugin subclasses must implement get_queue")
+
+    async def get_history(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        categories: Sequence[str] = (),
+    ) -> list[DownloadHistoryItem]:
+        """Poll completed/failed history items filtered strictly to requested categories."""
+        return []
+
+    async def remove_download(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        external_id: str,
+        *,
+        delete_files: bool = False,
+    ) -> bool:
+        """Remove a job from the external download client."""
+        if type(self).remove_item is not DownloadClientPlugin.remove_item:
+            return await self.remove_item(config, ctx, external_id, delete_files=delete_files)
+        raise NotImplementedError("DownloadClientPlugin subclasses must implement remove_download")
+
     async def submit_grab(
         self,
         config: TConfig,
         ctx: PluginContext,
         request: DownloadSubmitRequest,
-    ) -> DownloadSubmissionResult: ...
+    ) -> DownloadSubmissionResult:
+        """Legacy Feature 002 hook delegating to add_download."""
+        if request.magnet_uri:
+            payload = ReleasePayload(kind="magnet_uri", magnet_uri=request.magnet_uri)
+        elif request.payload_bytes is not None:
+            kind: ReleasePayloadKind = (
+                "torrent_bytes" if request.protocol == "torrent" else "nzb_bytes"
+            )
+            payload = ReleasePayload(
+                kind=kind,
+                content_bytes=request.payload_bytes,
+                size_bytes=len(request.payload_bytes),
+            )
+        else:
+            payload = ReleasePayload(kind="remote_url", remote_url=request.download_url)
+        return await self.add_download(
+            config,
+            ctx,
+            payload,
+            DownloadOptions(
+                title=request.title,
+                category=request.category,
+                paused=request.paused,
+            ),
+        )
 
-    @abstractmethod
     async def list_queue(
         self,
         config: TConfig,
         ctx: PluginContext,
         category: str | None = None,
-    ) -> list[DownloadQueueItem]: ...
+    ) -> list[DownloadQueueItem]:
+        """Legacy Feature 002 hook delegating to get_queue."""
+        cats = (category,) if category else ()
+        return await self.get_queue(config, ctx, categories=cats)
 
-    @abstractmethod
     async def remove_item(
         self,
         config: TConfig,
@@ -381,7 +531,9 @@ class DownloadClientPlugin(BasePlugin[TConfig], ABC):
         external_id: str,
         *,
         delete_files: bool = False,
-    ) -> bool: ...
+    ) -> bool:
+        """Legacy Feature 002 hook delegating to remove_download."""
+        return await self.remove_download(config, ctx, external_id, delete_files=delete_files)
 
 
 class MetadataSearchResult(BaseModel):

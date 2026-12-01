@@ -1,10 +1,11 @@
 import { type FormEvent, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   apiClient,
   type MediaSearchRequest,
   type MediaSearchResponse,
   type MediaType,
+  type ReleaseCandidate,
 } from "../api/client";
 
 interface InteractiveSearchPanelProps {
@@ -32,6 +33,7 @@ function formatAge(ageHours: number | null): string {
 }
 
 export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSearchPanelProps) {
+  const queryClient = useQueryClient();
   const [queryText, setQueryText] = useState("");
   const [imdbId, setImdbId] = useState("");
   const [tmdbId, setTmdbId] = useState("");
@@ -46,6 +48,8 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
   const [bypassCache, setBypassCache] = useState(false);
   const [result, setResult] = useState<MediaSearchResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [grabBanner, setGrabBanner] = useState<string | null>(null);
+  const [grabbingKey, setGrabbingKey] = useState<string | null>(null);
 
   const searchMutation = useMutation({
     mutationFn: (payload: MediaSearchRequest) => apiClient.searchMediaReleases(mediaType, payload),
@@ -55,6 +59,40 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
     },
     onError: (err: unknown) => {
       setErrorMsg(err instanceof Error ? err.message : "Search failed");
+    },
+  });
+
+  const grabMutation = useMutation({
+    mutationFn: (candidate: ReleaseCandidate) =>
+      apiClient.grabMediaRelease(mediaType, {
+        indexer_id: candidate.indexer_id,
+        guid: candidate.guid,
+        title: candidate.title,
+        protocol: candidate.protocol,
+        download_url: candidate.download_url,
+        magnet_uri: candidate.magnet_uri,
+        info_hash: candidate.info_hash,
+        size_bytes: candidate.size_bytes,
+        seed_ratio: candidate.seed_ratio,
+        seed_time_minutes: candidate.seed_time_minutes,
+        is_interactive: true,
+      }),
+    onMutate: (candidate) => {
+      setGrabbingKey(`${candidate.indexer_id}-${candidate.guid}`);
+      setGrabBanner(null);
+      setErrorMsg(null);
+    },
+    onSuccess: (tracked) => {
+      setGrabbingKey(null);
+      setGrabBanner(
+        `Grabbed "${tracked.release_title}" via ${tracked.client_name} (${tracked.status}).`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["queue", mediaType] });
+      void queryClient.invalidateQueries({ queryKey: ["downloadHistory", mediaType] });
+    },
+    onError: (err: unknown) => {
+      setGrabbingKey(null);
+      setErrorMsg(err instanceof Error ? `Grab failed: ${err.message}` : "Grab failed");
     },
   });
 
@@ -225,6 +263,12 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
         </div>
       </form>
 
+      {grabBanner ? (
+        <p role="status" data-testid="grab-status-banner" style={{ marginTop: "0.75rem" }}>
+          {grabBanner}
+        </p>
+      ) : null}
+
       {errorMsg ? (
         <p role="alert" style={{ marginTop: "0.75rem" }}>
           {errorMsg}
@@ -262,42 +306,57 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
                   <th>Age</th>
                   <th>Swarm / Grabs</th>
                   <th>Flags</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {result.candidates.map((cand) => (
-                  <tr key={`${cand.indexer_id}-${cand.guid}`}>
-                    <td>
-                      <span className="badge badge-ok">{cand.protocol}</span>
-                    </td>
-                    <td>{cand.title}</td>
-                    <td>
-                      {cand.indexer_name} <small>(P{cand.indexer_priority})</small>
-                    </td>
-                    <td>{formatBytes(cand.size_bytes)}</td>
-                    <td>{formatAge(cand.age_hours)}</td>
-                    <td>
-                      {cand.protocol === "torrent"
-                        ? `${cand.seeders ?? 0}S / ${cand.leechers ?? 0}L`
-                        : `${cand.grabs ?? 0} grabs`}
-                    </td>
-                    <td>
-                      {cand.flags.length > 0
-                        ? cand.flags.map((flag) => (
-                            <span
-                              key={flag}
-                              className={`badge ${
-                                flag === "freeleech" ? "badge-ok" : "badge-warning"
-                              }`}
-                              style={{ marginRight: "0.25rem" }}
-                            >
-                              {flag}
-                            </span>
-                          ))
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {result.candidates.map((cand) => {
+                  const rowKey = `${cand.indexer_id}-${cand.guid}`;
+                  const isGrabbing = grabMutation.isPending && grabbingKey === rowKey;
+                  return (
+                    <tr key={rowKey}>
+                      <td>
+                        <span className="badge badge-ok">{cand.protocol}</span>
+                      </td>
+                      <td>{cand.title}</td>
+                      <td>
+                        {cand.indexer_name} <small>(P{cand.indexer_priority})</small>
+                      </td>
+                      <td>{formatBytes(cand.size_bytes)}</td>
+                      <td>{formatAge(cand.age_hours)}</td>
+                      <td>
+                        {cand.protocol === "torrent"
+                          ? `${cand.seeders ?? 0}S / ${cand.leechers ?? 0}L`
+                          : `${cand.grabs ?? 0} grabs`}
+                      </td>
+                      <td>
+                        {cand.flags.length > 0
+                          ? cand.flags.map((flag) => (
+                              <span
+                                key={flag}
+                                className={`badge ${
+                                  flag === "freeleech" ? "badge-ok" : "badge-warning"
+                                }`}
+                                style={{ marginRight: "0.25rem" }}
+                              >
+                                {flag}
+                              </span>
+                            ))
+                          : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={grabMutation.isPending}
+                          onClick={() => grabMutation.mutate(cand)}
+                        >
+                          {isGrabbing ? "Grabbing..." : "Grab"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : null}

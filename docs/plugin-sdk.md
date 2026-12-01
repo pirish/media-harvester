@@ -37,7 +37,8 @@ Subclass `PluginConfigSchema` (Pydantic v2) and attach optional `x-ui` display h
 See complete reference implementations:
 - [examples/plugins/sample_indexer.py](../examples/plugins/sample_indexer.py) (`< 100`-line minimal indexer)
 - [examples/plugins/custom_site_indexer.py](../examples/plugins/custom_site_indexer.py) (custom authenticated website indexer with `.torrent` descriptor fetching)
-- [examples/plugins/sample_download_client.py](../examples/plugins/sample_download_client.py)
+- [examples/plugins/sample_download_client.py](../examples/plugins/sample_download_client.py) (`< 100`-line minimal download client)
+- [examples/plugins/custom_transmission_client.py](../examples/plugins/custom_transmission_client.py) (Transmission JSON-RPC drop-in download client with CSRF handshake and capability degradation)
 
 ## 2.1 Indexer Plugins (`IndexerPlugin` & `BaseIndexerConfig`)
 
@@ -53,6 +54,23 @@ Built-in indexers (`torznab`, `newznab`) and custom website indexers share the s
   - `fetch_release_payload(config, ctx, candidate: ReleaseCandidate, *, max_descriptor_bytes=10_485_760) -> ReleasePayload`
 - **Strict Descriptor Safety (Constitution Principle I)**: Use `fetch_and_validate_descriptor(...)` from `media_harvester.core.indexers` to download ONLY small, validated `.torrent` files (bencode + v1/v2 `info_hash`), `magnet:` URIs (including automatic `3xx → magnet:` redirects), or `defusedxml`-validated `.nzb` files within the configurable size cap (default 10 MB). The host runtime re-validates every `ReleasePayload` at the boundary and rejects HTML login pages, corrupt payloads, or oversized responses.
 
+## 2.2 Download Client Plugins (`DownloadClientPlugin` & `BaseDownloadClientConfig`)
+
+Built-in download clients (`qbittorrent`, `sabnzbd`) and third-party community download clients share the same `DownloadClientPlugin` contract and `BaseDownloadClientConfig` schema:
+
+- **Strict Delegation Only (Constitution Principle I)**: Download client plugins submit validated `.torrent`, `magnet:`, or `.nzb` payloads to an external download daemon and poll its queue/history over HTTP(S). Plugins MUST NOT implement BitTorrent, DHT, or NNTP media-file downloading inside Media Harvester.
+- **Operational Fields via `BaseDownloadClientConfig`**: Inheriting `BaseDownloadClientConfig` automatically exposes `default_priority`, `add_paused`, per-media category fields (`category_movies`, `category_audiobooks`, `category_tv`, `category_music`, `category_books`), and explicit opt-in cleanup flags (`remove_completed=False`, `remove_failed=False`, `remove_data=True`) in `DynamicPluginForm` with zero frontend code.
+- **Capability Declaration (`client_capabilities`)**: Declare a `ClassVar[DownloadClientCapabilities]` specifying `supports_categories`, `supports_tags`, `supports_priority`, `supports_paused_start`, `supports_seed_limits`, `supports_remove_with_data`, and `supports_history`. Core automatically omits unsupported parameters (such as seed ratio/time limits on clients where `supports_seed_limits=False`) without failing grabs.
+- **Required Methods**:
+  - `protocol: ClassVar[Literal["torrent", "usenet"]]` (or override `get_protocol(config)`)
+  - `test_connection(config, ctx) -> ConnectionTestResult`
+  - `get_categories(config, ctx) -> list[str]`
+  - `add_download(config, ctx, payload: ReleasePayload, options: DownloadOptions) -> DownloadSubmissionResult`
+  - `get_queue(config, ctx, categories: Sequence[str] = ()) -> list[DownloadQueueItem]`
+  - `get_history(config, ctx, categories: Sequence[str] = ()) -> list[DownloadHistoryItem]`
+  - `remove_download(config, ctx, external_id: str, *, delete_files: bool = False) -> bool`
+- **Seeding-Safe Opt-In Cleanup (Principle VI)**: Media Harvester never removes completed or failed jobs from external clients unless the operator explicitly opts in (`remove_completed=True` / `remove_failed=True`). For BitTorrent clients, plugins MUST populate `DownloadQueueItem.seeding_complete = True` ONLY when the external client confirms seeding goals are satisfied (e.g., qBittorrent `pausedUP`/`stoppedUP`); core never deletes a seeding torrent early.
+
 ## 3. Shared HTTP Client & Fault Isolation
 
 Every method receives `ctx: PluginContext` containing `ctx.http_client` (an `httpx.AsyncClient` pre-configured with operator proxy settings, TLS verification, custom `User-Agent`, timeout, and automatic HTTP `429 Retry-After` translation) and a secret-redacting `ctx.logger`.
@@ -67,10 +85,11 @@ Validate any custom or built-in plugin with the shared compliance harness:
 from media_harvester.core.plugins.testing import assert_plugin_contract_compliance
 
 await assert_plugin_contract_compliance(
-    MyIndexerPlugin,
-    valid_settings={"base_url": "https://indexer.example.com", "api_key": "secret"},
-    invalid_settings={"base_url": "not-a-url"},
+    MyPlugin,
+    valid_settings={"url": "https://client.example.com", "api_key": "secret"},
+    invalid_settings={"url": "not-a-url"},
     tmp_path=tmp_path,
     mock_transport=mock_transport,
+    verify_download_submission=True,  # For DownloadClientPlugin subclasses
 )
 ```

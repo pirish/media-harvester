@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type WorkspaceDescriptor } from "../api/client";
+import { DownloadActivityPanel } from "../components/DownloadActivityPanel";
 import { InteractiveSearchPanel } from "../components/InteractiveSearchPanel";
 import { SecretField } from "../components/SecretField";
 
@@ -100,6 +101,11 @@ export function WorkspaceShell({ workspace, tagline, hierarchyHint }: WorkspaceS
       </div>
 
       <InteractiveSearchPanel
+        mediaType={workspace.media_type}
+        displayName={workspace.display_name}
+      />
+
+      <DownloadActivityPanel
         mediaType={workspace.media_type}
         displayName={workspace.display_name}
       />

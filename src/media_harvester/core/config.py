@@ -188,6 +188,10 @@ class InstanceConfig(BaseSettings):
     indexer_rss_sync_interval_seconds: int = Field(default=900, ge=30)
     indexer_rss_max_pages: int = Field(default=5, ge=1, le=25)
 
+    download_queue_active_poll_seconds: int = Field(default=30, ge=5)
+    download_queue_idle_poll_seconds: int = Field(default=90, ge=10)
+    download_auto_fallback_search: bool = Field(default=True)
+
     @classmethod
     def settings_customise_sources(
         cls,

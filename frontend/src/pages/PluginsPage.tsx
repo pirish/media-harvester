@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiClient,
   ApiError,
   type BootstrapResponse,
   type ConnectionTestResponse,
+  type DownloadClientSummary,
   type IndexerCapabilities,
   type IndexerSummary,
   type MediaType,
   type PluginInstance,
+  type RemotePathMapping,
 } from "../api/client";
 import { DynamicPluginForm } from "../components/DynamicPluginForm";
 
@@ -56,6 +58,44 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
       item,
     ]),
   );
+
+  const downloadClientsQuery = useQuery({
+    queryKey: ["downloadClients"],
+    queryFn: async (): Promise<DownloadClientSummary[]> => {
+      try {
+        const res = await apiClient.fetchDownloadClients();
+        return Array.isArray(res) ? res : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+  const downloadClientMap = new Map<string, DownloadClientSummary>(
+    (Array.isArray(downloadClientsQuery.data) ? downloadClientsQuery.data : []).map((item) => [
+      item.instance_id,
+      item,
+    ]),
+  );
+
+  const remotePathMappingsQuery = useQuery({
+    queryKey: ["remotePathMappings"],
+    queryFn: async (): Promise<RemotePathMapping[]> => {
+      try {
+        const res = await apiClient.fetchRemotePathMappings();
+        return Array.isArray(res) ? res : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+  const remoteMappings = Array.isArray(remotePathMappingsQuery.data)
+    ? remotePathMappingsQuery.data
+    : [];
+
+  const [rpmHost, setRpmHost] = useState("");
+  const [rpmRemotePath, setRpmRemotePath] = useState("");
+  const [rpmLocalPath, setRpmLocalPath] = useState("");
+  const [rpmMessage, setRpmMessage] = useState<string | null>(null);
 
   const [selectedPluginId, setSelectedPluginId] = useState<string | null>(null);
   const [editingInstance, setEditingInstance] = useState<PluginInstance | null>(null);
@@ -163,6 +203,7 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
       setEditingInstance(null);
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
       void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+      void queryClient.invalidateQueries({ queryKey: ["downloadClients"] });
     },
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -203,10 +244,13 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
     mutationFn: (inst: PluginInstance) =>
       inst.category === "indexers"
         ? apiClient.testIndexer(inst.instance_id)
-        : apiClient.testPluginInstance(inst.instance_id),
+        : inst.category === "download_clients"
+          ? apiClient.testDownloadClient(inst.instance_id)
+          : apiClient.testPluginInstance(inst.instance_id),
     onSuccess: (res) => {
       setFormBanner(`Test result: ${res.ok ? "OK" : "FAIL"} — ${res.message}`);
       void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+      void queryClient.invalidateQueries({ queryKey: ["downloadClients"] });
     },
   });
 
@@ -228,6 +272,7 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
       void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+      void queryClient.invalidateQueries({ queryKey: ["downloadClients"] });
     },
   });
 
@@ -236,8 +281,45 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["pluginInstances"] });
       void queryClient.invalidateQueries({ queryKey: ["indexers"] });
+      void queryClient.invalidateQueries({ queryKey: ["downloadClients"] });
     },
   });
+
+  const createRpmMutation = useMutation({
+    mutationFn: () =>
+      apiClient.createRemotePathMapping({
+        host: rpmHost.trim(),
+        remote_path: rpmRemotePath.trim(),
+        local_path: rpmLocalPath.trim(),
+      }),
+    onSuccess: () => {
+      setRpmHost("");
+      setRpmRemotePath("");
+      setRpmLocalPath("");
+      setRpmMessage("Remote Path Mapping saved.");
+      void queryClient.invalidateQueries({ queryKey: ["remotePathMappings"] });
+    },
+    onError: (err: unknown) => {
+      setRpmMessage(err instanceof Error ? err.message : "Failed to save Remote Path Mapping.");
+    },
+  });
+
+  const deleteRpmMutation = useMutation({
+    mutationFn: (mappingId: string) => apiClient.deleteRemotePathMapping(mappingId),
+    onSuccess: () => {
+      setRpmMessage("Remote Path Mapping removed.");
+      void queryClient.invalidateQueries({ queryKey: ["remotePathMappings"] });
+    },
+  });
+
+  const handleRpmSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!rpmHost.trim() || !rpmRemotePath.trim() || !rpmLocalPath.trim()) {
+      setRpmMessage("Host, remote path, and local path are required.");
+      return;
+    }
+    createRpmMutation.mutate();
+  };
 
   return (
     <section data-testid="plugins-page">
@@ -261,10 +343,39 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
             {(instancesQuery.data ?? []).map((inst) => {
               const indexerInfo =
                 inst.category === "indexers" ? indexerMap.get(inst.instance_id) : undefined;
+              const downloadClientInfo =
+                inst.category === "download_clients"
+                  ? downloadClientMap.get(inst.instance_id)
+                  : undefined;
               return (
                 <tr key={inst.instance_id}>
                   <td>
                     <div>{inst.display_name}</div>
+                    {downloadClientInfo ? (
+                      <div
+                        data-testid={`download-client-meta-${inst.instance_id}`}
+                        style={{ fontSize: "0.82rem", marginTop: "0.25rem", opacity: 0.9 }}
+                      >
+                        <span className="badge badge-ok" style={{ marginRight: "0.35rem" }}>
+                          {downloadClientInfo.protocol}
+                        </span>
+                        <span>Host: {downloadClientInfo.host || "—"}</span>
+                        {" · "}
+                        <span>
+                          Categories:{" "}
+                          {Object.entries(downloadClientInfo.categories_by_media_type ?? {})
+                            .map(([mt, cat]) => `${mt}=${cat}`)
+                            .join(", ") || "default"}
+                        </span>
+                        {" · "}
+                        <span>
+                          Cleanup:{" "}
+                          {downloadClientInfo.remove_completed ? "completed:on" : "completed:off"}
+                          {" / "}
+                          {downloadClientInfo.remove_failed ? "failed:on" : "failed:off"}
+                        </span>
+                      </div>
+                    ) : null}
                     {indexerInfo ? (
                       <div
                         data-testid={`indexer-meta-${inst.instance_id}`}
@@ -470,6 +581,94 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
           />
         </div>
       ) : null}
+
+      <div className="card" data-testid="remote-path-mappings-card">
+        <h2>Remote Path Mappings</h2>
+        <p style={{ marginTop: 0, opacity: 0.85 }}>
+          Translate external download client paths (Docker volumes, remote hosts) into local paths
+          accessible by Media Harvester.
+        </p>
+        {rpmMessage ? <p role="status">{rpmMessage}</p> : null}
+        {remoteMappings.length > 0 ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Client Host</th>
+                <th>Remote Path</th>
+                <th>Local Path</th>
+                {isAdmin ? <th>Action</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {remoteMappings.map((mapping) => (
+                <tr key={mapping.mapping_id}>
+                  <td>
+                    <code>{mapping.host}</code>
+                  </td>
+                  <td>
+                    <code>{mapping.remote_path}</code>
+                  </td>
+                  <td>
+                    <code>{mapping.local_path}</code>
+                  </td>
+                  {isAdmin ? (
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => deleteRpmMutation.mutate(mapping.mapping_id)}
+                      >
+                        Delete Mapping
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p>No Remote Path Mappings configured.</p>
+        )}
+
+        {isAdmin ? (
+          <form onSubmit={handleRpmSubmit} className="form-stack" style={{ marginTop: "0.75rem" }}>
+            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+              <label className="form-stack">
+                <span>Client Host</span>
+                <input
+                  className="input"
+                  placeholder="qbittorrent"
+                  value={rpmHost}
+                  onChange={(e) => setRpmHost(e.target.value)}
+                />
+              </label>
+              <label className="form-stack">
+                <span>Remote Path</span>
+                <input
+                  className="input"
+                  placeholder="/downloads/"
+                  value={rpmRemotePath}
+                  onChange={(e) => setRpmRemotePath(e.target.value)}
+                />
+              </label>
+              <label className="form-stack">
+                <span>Local Path</span>
+                <input
+                  className="input"
+                  placeholder="/mnt/nas/downloads/"
+                  value={rpmLocalPath}
+                  onChange={(e) => setRpmLocalPath(e.target.value)}
+                />
+              </label>
+            </div>
+            <div>
+              <button type="submit" className="btn" disabled={createRpmMutation.isPending}>
+                {createRpmMutation.isPending ? "Saving..." : "Add Path Mapping"}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </div>
 
       <div className="card">
         <h2>Discovered Plugin Catalog</h2>

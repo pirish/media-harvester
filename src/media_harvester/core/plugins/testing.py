@@ -15,6 +15,12 @@ from media_harvester.core.events import EventBus
 from media_harvester.core.plugins.contracts import (
     PLUGIN_API_VERSION,
     BasePlugin,
+    DownloadClientCapabilities,
+    DownloadClientPlugin,
+    DownloadHistoryItem,
+    DownloadOptions,
+    DownloadQueueItem,
+    DownloadSubmissionResult,
     IndexerCapabilities,
     IndexerPlugin,
     PluginContext,
@@ -47,6 +53,8 @@ async def assert_plugin_contract_compliance(
     tmp_path: Path,
     mock_transport: httpx.AsyncBaseTransport | None = None,
     verify_indexer_payload: bool = False,
+    verify_download_submission: bool = False,
+    sample_download_payload: ReleasePayload | None = None,
 ) -> None:
     """Shared contract compliance harness for Feature 002 and all subsequent plugins (003-011)."""
     # 1. Immutable metadata & API version
@@ -262,5 +270,78 @@ async def assert_plugin_contract_compliance(
                         expected_protocol=proto,
                         max_descriptor_bytes=cfg.indexer_max_descriptor_bytes,
                     )
+
+        # 6. DownloadClientPlugin-specific contract assertions (Feature 004)
+        if issubclass(plugin_cls, DownloadClientPlugin):
+            import structlog
+
+            dl_plugin = plugin_cls()
+            validated_dl_cfg = plugin_cls.config_schema.model_validate(valid_settings)
+            assert isinstance(dl_plugin.client_capabilities, DownloadClientCapabilities)
+            dl_proto = dl_plugin.get_protocol(validated_dl_cfg)
+            assert dl_proto in ("torrent", "usenet")
+
+            async with create_plugin_http_client(
+                cfg, timeout_seconds=10.0, transport=mock_transport
+            ) as http_client:
+                ctx = PluginContext(
+                    instance_id=created.instance_id,
+                    plugin_id=meta.plugin_id,
+                    http_client=http_client,
+                    logger=structlog.get_logger(f"plugin.{meta.plugin_id}"),
+                )
+                categories = await dl_plugin.get_categories(validated_dl_cfg, ctx)
+                assert isinstance(categories, list)
+                assert all(isinstance(c, str) for c in categories)
+
+                queue_items = await dl_plugin.get_queue(validated_dl_cfg, ctx)
+                assert isinstance(queue_items, list)
+                assert all(isinstance(q, DownloadQueueItem) for q in queue_items)
+
+                history_items = await dl_plugin.get_history(validated_dl_cfg, ctx)
+                assert isinstance(history_items, list)
+                assert all(isinstance(h, DownloadHistoryItem) for h in history_items)
+
+                if verify_download_submission:
+                    dl_payload = sample_download_payload
+                    if dl_payload is None:
+                        if dl_proto == "torrent":
+                            dl_payload = ReleasePayload(
+                                kind="magnet_uri",
+                                magnet_uri=(
+                                    "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+                                    "&dn=Compliance.Release"
+                                ),
+                                info_hash="0123456789abcdef0123456789abcdef01234567",
+                            )
+                        else:
+                            nzb_bytes = b"<nzb><file subject='Compliance'/></nzb>"
+                            dl_payload = ReleasePayload(
+                                kind="nzb_bytes",
+                                content_bytes=nzb_bytes,
+                                filename="compliance.nzb",
+                                size_bytes=len(nzb_bytes),
+                            )
+                    sub = await dl_plugin.add_download(
+                        validated_dl_cfg,
+                        ctx,
+                        dl_payload,
+                        DownloadOptions(
+                            category="harvester-movies",
+                            title="Compliance.Release",
+                            priority="normal",
+                            ratio_limit=1.5,
+                            seeding_time_limit_minutes=120,
+                        ),
+                    )
+                    assert isinstance(sub, DownloadSubmissionResult)
+                    assert sub.external_id
+                    removed = await dl_plugin.remove_download(
+                        validated_dl_cfg,
+                        ctx,
+                        sub.external_id,
+                        delete_files=False,
+                    )
+                    assert isinstance(removed, bool)
     finally:
         await db.dispose()

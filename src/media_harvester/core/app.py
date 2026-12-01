@@ -23,6 +23,8 @@ from media_harvester.core.crypto import SecretCipher
 from media_harvester.core.db.base import utcnow
 from media_harvester.core.db.engine import DatabaseManager
 from media_harvester.core.db.migrate import check_and_migrate
+from media_harvester.core.downloads.health import DownloadPathsHealthCheck
+from media_harvester.core.downloads.service import DownloadOrchestrationService
 from media_harvester.core.events import EventBus
 from media_harvester.core.health.service import (
     AuthProviderHealthCheck,
@@ -169,6 +171,15 @@ def create_app(
         indexer_service=indexer_service,
         event_bus=event_bus,
     )
+    download_service = DownloadOrchestrationService(
+        config=config,
+        db=db,
+        registry=resolved_plugin_registry,
+        plugin_service=plugin_service,
+        plugin_guard=plugin_guard,
+        indexer_service=indexer_service,
+        event_bus=event_bus,
+    )
 
     health_service = HealthService(
         db=db,
@@ -180,6 +191,7 @@ def create_app(
             AuthProviderHealthCheck(auth_provider),
             PluginDiscoveryHealthCheck(resolved_plugin_registry),
             PluginInstancesHealthCheck(db=db, service=plugin_service),
+            DownloadPathsHealthCheck(db=db),
         ],
     )
     for module in module_registry.all_modules():
@@ -259,6 +271,27 @@ def create_app(
                 )
             )
 
+            # Register per-enabled-media adaptive Queue Sync strictly for enabled domains
+            def _make_queue_sync_handler(mt: MediaType) -> Callable[[], Awaitable[None]]:
+                async def _run_queue_sync() -> None:
+                    transport = getattr(app.state, "plugin_http_transport", None)
+                    await download_service.sync_queue(mt, force=False, transport=transport)
+
+                return _run_queue_sync
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key=f"{domain_media}.queue_sync",
+                    display_name=f"{module.descriptor.display_name} Download Queue Sync",
+                    handler=_make_queue_sync_handler(domain_media),
+                    media_type=domain_media,
+                    interval_seconds=config.download_queue_active_poll_seconds,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -318,6 +351,7 @@ def create_app(
     app.state.indexer_quota_service = indexer_quota_service
     app.state.indexer_service = indexer_service
     app.state.indexer_rss_service = indexer_rss_service
+    app.state.download_service = download_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 

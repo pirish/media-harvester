@@ -7,10 +7,15 @@ from pydantic import BaseModel, Field
 
 from media_harvester.core.auth.contracts import AuthSource
 from media_harvester.core.config import AuthMode, InstanceMode, MediaType, ProcessRole, Role
+from media_harvester.core.downloads.models import (
+    DownloadHistoryEventType,
+    TrackedDownloadStatus,
+)
 from media_harvester.core.health.contracts import HealthSeverity
 from media_harvester.core.modules.contracts import MediaModuleDescriptor
 from media_harvester.core.plugins.contracts import (
     CircuitState,
+    DownloadProtocol,
     IndexerProtocol,
     PluginCategory,
     PluginExecutionPolicy,
@@ -406,3 +411,166 @@ class MediaSearchResponse(BaseModel):
     indexers_succeeded: int = Field(ge=0)
     cache_hits: int = Field(ge=0)
     elapsed_ms: int = Field(ge=0)
+
+
+class DownloadClientCapabilitiesSchema(BaseModel):
+    supports_categories: bool
+    supports_tags: bool
+    supports_priority: bool
+    supports_paused_start: bool
+    supports_seed_limits: bool
+    supports_remove_with_data: bool
+    supports_history: bool
+
+
+class DownloadClientSummaryResponse(BaseModel):
+    instance_id: str
+    plugin_id: str
+    display_name: str
+    protocol: DownloadProtocol
+    host: str
+    enabled: bool
+    priority: int = Field(ge=1, le=100)
+    status: PluginInstanceStatus
+    media_types: list[MediaType]
+    remove_completed: bool
+    remove_failed: bool
+    remove_data: bool
+    categories_by_media_type: dict[str, str] = Field(default_factory=dict)
+    capabilities: DownloadClientCapabilitiesSchema
+
+
+class DownloadClientTestResponse(BaseModel):
+    ok: bool
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    latency_ms: int | None = None
+    categories: list[str] = Field(default_factory=list)
+
+
+class RemotePathMappingCreateRequest(BaseModel):
+    host: str = Field(min_length=1, max_length=255)
+    remote_path: str = Field(min_length=1, max_length=1024)
+    local_path: str = Field(min_length=1, max_length=1024)
+
+
+class RemotePathMappingResponse(BaseModel):
+    mapping_id: str
+    host: str
+    remote_path: str
+    local_path: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class GrabReleaseRequest(BaseModel):
+    indexer_id: str
+    guid: str
+    title: str
+    protocol: DownloadProtocol
+    download_url: str | None = None
+    magnet_uri: str | None = None
+    info_hash: str | None = None
+    size_bytes: int | None = Field(default=None, ge=0)
+    seed_ratio: float | None = Field(default=None, ge=0.0)
+    seed_time_minutes: int | None = Field(default=None, ge=0)
+    media_item_id: str | None = None
+    is_interactive: bool = True
+    is_highest_quality: bool = False
+    custom_format_score: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    force_bypass_blocklist: bool = False
+
+
+class TrackedDownloadResponse(BaseModel):
+    download_id: str
+    media_type: MediaType
+    media_item_id: str | None = None
+    client_instance_id: str | None = None
+    client_name: str
+    external_download_id: str | None = None
+    protocol: DownloadProtocol
+    indexer_id: str | None = None
+    release_guid: str | None = None
+    info_hash: str | None = None
+    release_title: str
+    category: str
+    size_bytes: int | None = None
+    remaining_bytes: int | None = None
+    progress_percent: float
+    eta_seconds: int | None = None
+    status: TrackedDownloadStatus
+    remote_output_path: str | None = None
+    mapped_local_path: str | None = None
+    seeding_complete: bool
+    is_orphan: bool
+    delay_until: datetime | None = None
+    warnings: list[str] = Field(default_factory=list)
+    failure_reason: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class QueueSyncResultResponse(BaseModel):
+    media_type: MediaType
+    clients_polled: int = Field(ge=0)
+    promoted_from_delay: int = Field(ge=0)
+    completed_ready: int = Field(ge=0)
+    failed_handled: int = Field(ge=0)
+    import_blocked: int = Field(ge=0)
+    orphans_detected: int = Field(ge=0)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class BlocklistEntryResponse(BaseModel):
+    entry_id: str
+    media_type: MediaType
+    indexer_id: str | None = None
+    release_guid: str | None = None
+    info_hash: str | None = None
+    release_title: str
+    size_bytes: int | None = None
+    protocol: DownloadProtocol
+    reason: str
+    source: Literal["automatic", "manual"]
+    created_at: datetime
+
+
+class DelayProfileUpsertRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    order_index: int = Field(default=10, ge=1)
+    preferred_protocol: DownloadProtocol = "usenet"
+    usenet_delay_minutes: int = Field(default=0, ge=0)
+    torrent_delay_minutes: int = Field(default=0, ge=0)
+    bypass_if_highest_quality: bool = True
+    bypass_if_above_custom_format_score: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class DelayProfileResponse(BaseModel):
+    profile_id: str
+    media_type: MediaType
+    name: str
+    order_index: int
+    preferred_protocol: DownloadProtocol
+    usenet_delay_minutes: int
+    torrent_delay_minutes: int
+    bypass_if_highest_quality: bool
+    bypass_if_above_custom_format_score: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class DownloadHistoryEventResponse(BaseModel):
+    event_id: str
+    media_type: MediaType
+    download_id: str | None = None
+    client_instance_id: str | None = None
+    event_type: DownloadHistoryEventType
+    release_title: str
+    protocol: DownloadProtocol
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime

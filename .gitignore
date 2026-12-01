@@ -32,6 +32,10 @@ data/
 .env.*
 !.env.example
 
+# Package exceptions (guard against global gitignore patterns like `downloads/`)
+!src/media_harvester/core/downloads/
+!src/media_harvester/core/downloads/*.py
+
 # OS / Editor
 .DS_Store
 Thumbs.db

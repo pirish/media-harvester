@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from media_harvester.core.api import auth, indexers, plugins, settings, system, tasks
+from media_harvester.core.api import auth, downloads, indexers, plugins, settings, system, tasks
 
 
 def build_core_api_router() -> APIRouter:
@@ -13,4 +13,6 @@ def build_core_api_router() -> APIRouter:
     router.include_router(auth.router)
     router.include_router(plugins.router)
     router.include_router(indexers.router)
+    router.include_router(downloads.clients_router)
+    router.include_router(downloads.mappings_router)
     return router
