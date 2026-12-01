@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import structlog
@@ -33,6 +34,18 @@ from media_harvester.core.health.service import (
 from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
+from media_harvester.core.plugins.contracts import (
+    ApiCompatPlugin,
+    BasePlugin,
+    TaskQueueBackendPlugin,
+)
+from media_harvester.core.plugins.guard import PluginExecutionGuard
+from media_harvester.core.plugins.health import (
+    PluginDiscoveryHealthCheck,
+    PluginInstancesHealthCheck,
+)
+from media_harvester.core.plugins.registry import PluginRegistry
+from media_harvester.core.plugins.service import PluginInstanceService
 from media_harvester.core.settings.service import ScopedSettingService
 from media_harvester.core.tasks.contracts import ScheduledTaskDefinition, TaskQueueBackend
 from media_harvester.core.tasks.registry import get_task_queue_registry
@@ -70,6 +83,8 @@ def create_app(
     *,
     custom_modules: dict[MediaType, MediaModule] | None = None,
     task_queue_backend: TaskQueueBackend | None = None,
+    builtin_plugins: tuple[type[BasePlugin[Any]], ...] = (),
+    plugin_registry: PluginRegistry | None = None,
 ) -> FastAPI:
     """Build a fully isolated Media Harvester FastAPI instance for the configured media domains."""
     configure_logging(config)
@@ -77,6 +92,11 @@ def create_app(
     module_registry = MediaModuleRegistry(
         config.enabled_media_types_tuple,
         custom_modules=custom_modules,
+    )
+    resolved_plugin_registry = plugin_registry or PluginRegistry.from_discovery(
+        builtin_plugins=builtin_plugins,
+        plugins_dir=config.effective_plugins_dir,
+        plugins_local_enabled=config.plugins_local_enabled,
     )
     db = DatabaseManager(config)
     cipher = SecretCipher(config.secret_key.get_secret_value() if config.secret_key else None)
@@ -91,8 +111,36 @@ def create_app(
         rbac_enabled=config.auth_rbac_enabled,
     )
     event_bus = EventBus()
-    backend = task_queue_backend or get_task_queue_registry().create(config, db)
+
+    # Register discovered TaskQueueBackendPlugin factories into TaskQueueRegistry
+    tq_registry = get_task_queue_registry()
+    for _desc, tq_cls in resolved_plugin_registry.list_available_by_category("task_queues"):
+        if issubclass(tq_cls, TaskQueueBackendPlugin):
+            backend_key = getattr(tq_cls, "backend_name", _desc.plugin_id)
+
+            def _make_backend_factory(
+                plugin_type: type[TaskQueueBackendPlugin[Any]],
+            ) -> Callable[[InstanceConfig, DatabaseManager], TaskQueueBackend]:
+                def _factory(app_cfg: InstanceConfig, app_db: DatabaseManager) -> TaskQueueBackend:
+                    return plugin_type().create_backend(
+                        plugin_type.config_schema(), app_cfg, app_db
+                    )
+
+                return _factory
+
+            tq_registry.register(backend_key, _make_backend_factory(tq_cls))
+
+    backend = task_queue_backend or tq_registry.create(config, db)
     task_runner = TaskRunner(config=config, backend=backend, event_bus=event_bus)
+
+    plugin_guard = PluginExecutionGuard(config=config, db=db, event_bus=event_bus)
+    plugin_service = PluginInstanceService(
+        config=config,
+        db=db,
+        registry=resolved_plugin_registry,
+        cipher=cipher,
+        authz=authz,
+    )
 
     health_service = HealthService(
         db=db,
@@ -102,6 +150,8 @@ def create_app(
             DatabaseConnectivityCheck(db),
             TaskQueueReadinessCheck(backend),
             AuthProviderHealthCheck(auth_provider),
+            PluginDiscoveryHealthCheck(resolved_plugin_registry),
+            PluginInstancesHealthCheck(db=db, service=plugin_service),
         ],
     )
     for module in module_registry.all_modules():
@@ -118,6 +168,7 @@ def create_app(
         )
         async with db.session() as session:
             await settings_service.verify_encrypted_rows_readable(session)
+            await plugin_service.verify_encrypted_plugin_settings_readable(session)
             initial_api_key = await auth_service.ensure_bootstrap_credentials(session)
             app.state.initial_api_key_generated = initial_api_key is not None
 
@@ -210,6 +261,9 @@ def create_app(
     app.state.event_bus = event_bus
     app.state.task_runner = task_runner
     app.state.health_service = health_service
+    app.state.plugin_registry = resolved_plugin_registry
+    app.state.plugin_guard = plugin_guard
+    app.state.plugin_service = plugin_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 
@@ -249,6 +303,23 @@ def create_app(
     # Mount ONLY enabled media domain routers
     for module in module_registry.all_modules():
         app.include_router(module.build_router(), prefix=module.descriptor.route_prefix)
+
+    # Mount discovered ApiCompatPlugin routers strictly outside /api/v1
+    for _desc, compat_cls in resolved_plugin_registry.list_available_by_category("api_compat"):
+        if issubclass(compat_cls, ApiCompatPlugin):
+            try:
+                compat_instance = compat_cls()
+                mount_compat_router(
+                    app,
+                    compat_instance.build_router(compat_cls.config_schema()),
+                    prefix=compat_cls.prefix,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "api_compat_plugin_mount_failed",
+                    plugin_id=_desc.plugin_id,
+                    error=redact_string(str(exc)),
+                )
 
     # Mount built React/TypeScript SPA if present (never intercepting /api/*)
     dist_dir = config.frontend_dist_dir or _default_frontend_dist()

@@ -192,3 +192,65 @@ class AuthSession(Base):
     )
 
     user: Mapped[UserAccount] = relationship(back_populates="sessions")
+
+
+class PluginInstance(Base, TimestampMixin):
+    __tablename__ = "plugin_instances"
+
+    instance_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    plugin_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=25, nullable=False)
+    media_types_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    settings_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    execution_policy_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    health_state: Mapped[PluginHealthState | None] = relationship(
+        back_populates="instance",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        CheckConstraint("priority >= 1 AND priority <= 100", name="ck_plugin_instances_priority"),
+        Index(
+            "ix_plugin_instances_category_enabled_priority",
+            "category",
+            "enabled",
+            "priority",
+            "display_name",
+        ),
+        Index("ix_plugin_instances_plugin_id", "plugin_id"),
+    )
+
+
+class PluginHealthState(Base):
+    __tablename__ = "plugin_health_states"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    circuit_state: Mapped[str] = mapped_column(String(16), default="closed", nullable=False)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_invocations: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cooldown_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rate_limited_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    instance: Mapped[PluginInstance] = relationship(back_populates="health_state")
+
+    __table_args__ = (Index("ix_plugin_health_states_circuit_state", "circuit_state"),)

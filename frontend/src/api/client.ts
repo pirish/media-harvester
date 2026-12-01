@@ -139,11 +139,107 @@ export interface ApiKeyCreated {
   created_at: string;
 }
 
+export type PluginCategory =
+  | "indexers"
+  | "download_clients"
+  | "metadata"
+  | "notifications"
+  | "media_types"
+  | "task_queues"
+  | "api_compat";
+
+export interface PluginDescriptor {
+  plugin_id: string;
+  name: string;
+  version: string;
+  api_version: number;
+  category: PluginCategory;
+  source: "builtin" | "package" | "local";
+  source_location: string;
+  load_status: "available" | "incompatible" | "error" | "collision";
+  author: string;
+  description: string;
+  capabilities: Record<string, unknown>;
+  load_error: string | null;
+}
+
+export interface UiFieldHint {
+  key: string;
+  label: string;
+  field_type: "string" | "integer" | "number" | "boolean" | "enum" | "secret" | "string_list";
+  order: number;
+  required: boolean;
+  secret: boolean;
+  placeholder: string | null;
+  help_text: string | null;
+  default: unknown;
+  options: string[] | null;
+  visible_when: { field: string; equals: unknown } | null;
+}
+
+export interface PluginSchemaResponse {
+  plugin_id: string;
+  category: PluginCategory;
+  api_version: number;
+  json_schema: Record<string, unknown>;
+  ui_fields: UiFieldHint[];
+}
+
+export interface PluginExecutionPolicy {
+  timeout_seconds?: number | null;
+  rate_limit_requests?: number | null;
+  rate_limit_period_seconds?: number | null;
+  circuit_failure_threshold?: number | null;
+  circuit_base_cooldown_seconds?: number | null;
+  circuit_max_cooldown_seconds?: number | null;
+}
+
+export interface PluginHealthState {
+  instance_id: string;
+  circuit_state: "closed" | "open" | "half_open";
+  consecutive_failures: number;
+  total_invocations: number;
+  total_failures: number;
+  cooldown_until: string | null;
+  rate_limited_until: string | null;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  last_error: string | null;
+  last_latency_ms: number | null;
+}
+
+export interface PluginInstance {
+  instance_id: string;
+  plugin_id: string;
+  category: PluginCategory;
+  display_name: string;
+  enabled: boolean;
+  priority: number;
+  media_types: MediaType[];
+  tags: string[];
+  settings: Record<string, unknown>;
+  secret_fields_set: string[];
+  execution_policy: PluginExecutionPolicy | null;
+  status: "active" | "disabled" | "missing_plugin";
+  health: PluginHealthState;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConnectionTestResponse {
+  ok: boolean;
+  message: string;
+  details: Record<string, unknown>;
+  latency_ms: number | null;
+}
+
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  fieldErrors?: Record<string, string[]>;
+  constructor(status: number, message: string, fieldErrors?: Record<string, string[]>) {
     super(message);
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -158,13 +254,18 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     let detail = response.statusText;
+    let fieldErrors: Record<string, string[]> | undefined;
     try {
-      const data = (await response.json()) as { detail?: string };
+      const data = (await response.json()) as {
+        detail?: string;
+        field_errors?: Record<string, string[]>;
+      };
       if (data.detail) detail = data.detail;
+      if (data.field_errors) fieldErrors = data.field_errors;
     } catch {
       // keep statusText
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, fieldErrors);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -238,4 +339,73 @@ export const apiClient = {
     requestJson<void>(`/api/v1/auth/api-keys/${encodeURIComponent(keyId)}`, {
       method: "DELETE",
     }),
+  fetchPlugins: (category?: PluginCategory) =>
+    requestJson<PluginDescriptor[]>(
+      category ? `/api/v1/plugins?category=${encodeURIComponent(category)}` : "/api/v1/plugins",
+    ),
+  fetchPluginSchema: (pluginId: string) =>
+    requestJson<PluginSchemaResponse>(`/api/v1/plugins/${encodeURIComponent(pluginId)}/schema`),
+  fetchPluginInstances: (category?: PluginCategory) =>
+    requestJson<PluginInstance[]>(
+      category
+        ? `/api/v1/plugins/instances?category=${encodeURIComponent(category)}`
+        : "/api/v1/plugins/instances",
+    ),
+  createPluginInstance: (payload: {
+    plugin_id: string;
+    display_name: string;
+    enabled?: boolean;
+    priority?: number;
+    media_types?: MediaType[];
+    tags?: string[];
+    settings: Record<string, unknown>;
+    execution_policy?: PluginExecutionPolicy | null;
+  }) =>
+    requestJson<PluginInstance>("/api/v1/plugins/instances", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updatePluginInstance: (
+    instanceId: string,
+    payload: {
+      display_name?: string;
+      enabled?: boolean;
+      priority?: number;
+      media_types?: MediaType[];
+      tags?: string[];
+      settings?: Record<string, unknown>;
+      execution_policy?: PluginExecutionPolicy | null;
+    },
+  ) =>
+    requestJson<PluginInstance>(`/api/v1/plugins/instances/${encodeURIComponent(instanceId)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deletePluginInstance: (instanceId: string) =>
+    requestJson<void>(`/api/v1/plugins/instances/${encodeURIComponent(instanceId)}`, {
+      method: "DELETE",
+    }),
+  testPluginDraft: (
+    pluginId: string,
+    payload: {
+      settings: Record<string, unknown>;
+      instance_id?: string | null;
+      media_types?: MediaType[] | null;
+      execution_policy?: PluginExecutionPolicy | null;
+    },
+  ) =>
+    requestJson<ConnectionTestResponse>(`/api/v1/plugins/${encodeURIComponent(pluginId)}/test`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  testPluginInstance: (instanceId: string) =>
+    requestJson<ConnectionTestResponse>(
+      `/api/v1/plugins/instances/${encodeURIComponent(instanceId)}/test`,
+      { method: "POST" },
+    ),
+  resetPluginCircuit: (instanceId: string) =>
+    requestJson<PluginHealthState>(
+      `/api/v1/plugins/instances/${encodeURIComponent(instanceId)}/reset-circuit`,
+      { method: "POST" },
+    ),
 };

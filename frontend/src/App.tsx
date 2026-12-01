@@ -6,6 +6,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ShellLayout } from "./components/ShellLayout";
 import { LoginPage } from "./pages/LoginPage";
 import { NoAccessPage } from "./pages/NoAccessPage";
+import { PluginsPage } from "./pages/PluginsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SetupPage } from "./pages/SetupPage";
 import { SystemStatusPage } from "./pages/SystemStatusPage";
@@ -92,6 +93,16 @@ function ActiveAppRoutes({ bootstrap }: { bootstrap: BootstrapResponse }) {
           }
         />
       ))}
+      <Route
+        path="/plugins"
+        element={
+          <ProtectedRoute bootstrap={bootstrap}>
+            <ShellLayout bootstrap={bootstrap} activeWorkspace={activeWorkspace}>
+              <PluginsPage bootstrap={bootstrap} />
+            </ShellLayout>
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/system"
         element={

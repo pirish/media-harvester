@@ -135,8 +135,7 @@ class ExternalHeaderAuthProvider:
             severity="warning",
             code="AUTH_EXTERNAL_PROXY_TRUST",
             message=(
-                "Authentication trusts reverse-proxy header "
-                f"'{self._config.auth_external_header}'."
+                f"Authentication trusts reverse-proxy header '{self._config.auth_external_header}'."
             ),
             remediation=(
                 "Ensure direct network access to the Media Harvester port is blocked "

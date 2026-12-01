@@ -9,6 +9,15 @@ from media_harvester.core.auth.contracts import AuthSource
 from media_harvester.core.config import AuthMode, InstanceMode, MediaType, ProcessRole, Role
 from media_harvester.core.health.contracts import HealthSeverity
 from media_harvester.core.modules.contracts import MediaModuleDescriptor
+from media_harvester.core.plugins.contracts import (
+    CircuitState,
+    PluginCategory,
+    PluginExecutionPolicy,
+    PluginInstanceStatus,
+    PluginLoadStatus,
+    PluginSource,
+)
+from media_harvester.core.plugins.schema import UiFieldHint
 from media_harvester.core.tasks.contracts import TaskRunStatus, TriggerSource
 
 
@@ -172,3 +181,99 @@ class MediaStatusResponse(BaseModel):
 class ErrorResponse(BaseModel):
     detail: str
     code: str
+
+
+class PluginDescriptorResponse(BaseModel):
+    plugin_id: str
+    name: str
+    version: str
+    api_version: int
+    category: PluginCategory
+    source: PluginSource
+    source_location: str
+    load_status: PluginLoadStatus
+    author: str
+    description: str
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+    load_error: str | None = None
+
+
+class PluginSchemaResponse(BaseModel):
+    plugin_id: str
+    category: PluginCategory
+    api_version: int
+    json_schema: dict[str, Any]
+    ui_fields: list[UiFieldHint]
+
+
+class PluginHealthStateResponse(BaseModel):
+    instance_id: str
+    circuit_state: CircuitState
+    consecutive_failures: int
+    total_invocations: int
+    total_failures: int
+    cooldown_until: datetime | None = None
+    rate_limited_until: datetime | None = None
+    last_success_at: datetime | None = None
+    last_failure_at: datetime | None = None
+    last_error: str | None = None
+    last_latency_ms: int | None = None
+
+
+class PluginInstanceResponse(BaseModel):
+    instance_id: str
+    plugin_id: str
+    category: PluginCategory
+    display_name: str
+    enabled: bool
+    priority: int
+    media_types: list[MediaType]
+    tags: list[str]
+    settings: dict[str, Any]
+    secret_fields_set: list[str]
+    execution_policy: PluginExecutionPolicy | None = None
+    status: PluginInstanceStatus
+    health: PluginHealthStateResponse
+    created_at: datetime
+    updated_at: datetime
+
+
+class PluginInstanceCreateRequest(BaseModel):
+    plugin_id: str = Field(min_length=1, max_length=64)
+    display_name: str = Field(min_length=1, max_length=128)
+    enabled: bool = True
+    priority: int = Field(default=25, ge=1, le=100)
+    media_types: list[MediaType] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    settings: dict[str, Any] = Field(default_factory=dict)
+    execution_policy: PluginExecutionPolicy | None = None
+
+
+class PluginInstanceUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=128)
+    enabled: bool | None = None
+    priority: int | None = Field(default=None, ge=1, le=100)
+    media_types: list[MediaType] | None = None
+    tags: list[str] | None = None
+    settings: dict[str, Any] | None = None
+    execution_policy: PluginExecutionPolicy | None = None
+
+
+class PluginDraftTestRequest(BaseModel):
+    settings: dict[str, Any] = Field(default_factory=dict)
+    instance_id: str | None = None
+    media_types: list[MediaType] | None = None
+    execution_policy: PluginExecutionPolicy | None = None
+
+
+class ConnectionTestResponse(BaseModel):
+    ok: bool
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    latency_ms: int | None = None
+
+
+class FieldValidationErrorResponse(BaseModel):
+    detail: str
+    code: str
+    field_errors: dict[str, list[str]]

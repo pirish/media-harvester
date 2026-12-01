@@ -1,0 +1,567 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester Plugin Architecture & Registry API
+  version: 0.2.0
+  description: >
+    REST contract for Feature 002 (Plugin Registry, Dynamic Config Schemas, Multi-Instance CRUD,
+    Draft & Saved Connection Testing, and Persisted Circuit-Breaker Controls).
+servers:
+  - url: /api/v1
+    description: Instance API v1 base path
+
+security:
+  - ApiKeyAuth: []
+  - SessionCookieAuth: []
+  - BasicAuth: []
+
+components:
+  schemas:
+    PluginCategory:
+      type: string
+      enum: [indexers, download_clients, metadata, notifications, media_types, task_queues, api_compat]
+
+    PluginSource:
+      type: string
+      enum: [builtin, package, local]
+
+    PluginLoadStatus:
+      type: string
+      enum: [available, incompatible, error, collision]
+
+    PluginInstanceStatus:
+      type: string
+      enum: [active, disabled, missing_plugin]
+
+    CircuitState:
+      type: string
+      enum: [closed, open, half_open]
+
+    MediaType:
+      type: string
+      enum: [movies, audiobooks, tv, music, books]
+
+    PluginDescriptorResponse:
+      type: object
+      required: [plugin_id, name, version, api_version, category, source, source_location, load_status, author, description, capabilities]
+      properties:
+        plugin_id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        api_version:
+          type: integer
+        category:
+          $ref: '#/components/schemas/PluginCategory'
+        source:
+          $ref: '#/components/schemas/PluginSource'
+        source_location:
+          type: string
+        load_status:
+          $ref: '#/components/schemas/PluginLoadStatus'
+        author:
+          type: string
+        description:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties: true
+        load_error:
+          type: [string, 'null']
+
+    UiFieldHint:
+      type: object
+      required: [key, label, field_type, order, required, secret]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        field_type:
+          type: string
+          enum: [string, integer, number, boolean, enum, secret, string_list]
+        order:
+          type: integer
+        required:
+          type: boolean
+        secret:
+          type: boolean
+        placeholder:
+          type: [string, 'null']
+        help_text:
+          type: [string, 'null']
+        default: {}
+        options:
+          type: [array, 'null']
+          items:
+            type: string
+        visible_when:
+          type: [object, 'null']
+          additionalProperties: true
+
+    PluginSchemaResponse:
+      type: object
+      required: [plugin_id, category, api_version, json_schema, ui_fields]
+      properties:
+        plugin_id:
+          type: string
+        category:
+          $ref: '#/components/schemas/PluginCategory'
+        api_version:
+          type: integer
+        json_schema:
+          type: object
+          additionalProperties: true
+        ui_fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/UiFieldHint'
+
+    PluginExecutionPolicy:
+      type: object
+      properties:
+        timeout_seconds:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+        rate_limit_requests:
+          type: [integer, 'null']
+          minimum: 1
+        rate_limit_period_seconds:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+        circuit_failure_threshold:
+          type: [integer, 'null']
+          minimum: 1
+        circuit_base_cooldown_seconds:
+          type: [integer, 'null']
+          minimum: 1
+        circuit_max_cooldown_seconds:
+          type: [integer, 'null']
+          minimum: 1
+
+    PluginHealthStateResponse:
+      type: object
+      required: [instance_id, circuit_state, consecutive_failures, total_invocations, total_failures]
+      properties:
+        instance_id:
+          type: string
+        circuit_state:
+          $ref: '#/components/schemas/CircuitState'
+        consecutive_failures:
+          type: integer
+        total_invocations:
+          type: integer
+        total_failures:
+          type: integer
+        cooldown_until:
+          type: [string, 'null']
+          format: date-time
+        rate_limited_until:
+          type: [string, 'null']
+          format: date-time
+        last_success_at:
+          type: [string, 'null']
+          format: date-time
+        last_failure_at:
+          type: [string, 'null']
+          format: date-time
+        last_error:
+          type: [string, 'null']
+        last_latency_ms:
+          type: [integer, 'null']
+
+    PluginInstanceResponse:
+      type: object
+      required: [instance_id, plugin_id, category, display_name, enabled, priority, media_types, tags, settings, secret_fields_set, status, health, created_at, updated_at]
+      properties:
+        instance_id:
+          type: string
+        plugin_id:
+          type: string
+        category:
+          $ref: '#/components/schemas/PluginCategory'
+        display_name:
+          type: string
+        enabled:
+          type: boolean
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+        media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+        tags:
+          type: array
+          items:
+            type: string
+        settings:
+          type: object
+          description: Secret fields are masked as '********' and never returned in plain text
+          additionalProperties: true
+        secret_fields_set:
+          type: array
+          items:
+            type: string
+        execution_policy:
+          oneOf:
+            - $ref: '#/components/schemas/PluginExecutionPolicy'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/PluginInstanceStatus'
+        health:
+          $ref: '#/components/schemas/PluginHealthStateResponse'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PluginInstanceCreateRequest:
+      type: object
+      required: [plugin_id, display_name, settings]
+      properties:
+        plugin_id:
+          type: string
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        enabled:
+          type: boolean
+          default: true
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+        media_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaType'
+          default: []
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+        settings:
+          type: object
+          additionalProperties: true
+        execution_policy:
+          oneOf:
+            - $ref: '#/components/schemas/PluginExecutionPolicy'
+            - type: 'null'
+
+    PluginInstanceUpdateRequest:
+      type: object
+      properties:
+        display_name:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 128
+        enabled:
+          type: [boolean, 'null']
+        priority:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 100
+        media_types:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MediaType'
+        tags:
+          type: [array, 'null']
+          items:
+            type: string
+        settings:
+          type: [object, 'null']
+          description: Omitting a secret field or passing null/empty/'********' preserves existing stored secret
+          additionalProperties: true
+        execution_policy:
+          oneOf:
+            - $ref: '#/components/schemas/PluginExecutionPolicy'
+            - type: 'null'
+
+    PluginDraftTestRequest:
+      type: object
+      required: [settings]
+      properties:
+        settings:
+          type: object
+          additionalProperties: true
+        instance_id:
+          type: [string, 'null']
+          description: Optional existing instance_id used to hydrate unchanged masked secrets without saving
+        media_types:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/MediaType'
+        execution_policy:
+          oneOf:
+            - $ref: '#/components/schemas/PluginExecutionPolicy'
+            - type: 'null'
+
+    ConnectionTestResponse:
+      type: object
+      required: [ok, message]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        latency_ms:
+          type: [integer, 'null']
+
+    FieldValidationErrorResponse:
+      type: object
+      required: [detail, code, field_errors]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+        field_errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+paths:
+  /plugins:
+    get:
+      summary: List all discovered plugins (with optional category and status filters)
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/PluginCategory'
+        - name: include_failed
+          in: query
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Plugin catalog descriptors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PluginDescriptorResponse'
+
+  /plugins/instances:
+    get:
+      summary: List configured plugin instances visible to the current principal (ordered by priority ASC, display_name ASC)
+      parameters:
+        - name: category
+          in: query
+          schema:
+            $ref: '#/components/schemas/PluginCategory'
+        - name: media_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/MediaType'
+      responses:
+        '200':
+          description: Configured plugin instances (secrets masked)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PluginInstanceResponse'
+    post:
+      summary: "Create a configured plugin instance (admin: any scope; curator: strictly permitted non-empty media_types)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginInstanceCreateRequest'
+      responses:
+        '201':
+          description: Plugin instance created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginInstanceResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Plugin definition not found or unavailable
+        '422':
+          description: Per-field plugin configuration validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldValidationErrorResponse'
+
+  /plugins/instances/{instance_id}:
+    get:
+      summary: Retrieve a single configured plugin instance (secrets masked)
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Plugin instance details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginInstanceResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Instance not found
+    put:
+      summary: Update a configured plugin instance (preserving existing secrets for masked/omitted secret fields)
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginInstanceUpdateRequest'
+      responses:
+        '200':
+          description: Updated plugin instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginInstanceResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Instance not found
+        '422':
+          description: Per-field validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldValidationErrorResponse'
+    delete:
+      summary: Delete a configured plugin instance (including missing_plugin orphaned instances)
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Deleted
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Instance not found
+
+  /plugins/instances/{instance_id}/test:
+    post:
+      summary: Run test_connection() against a saved plugin instance within timeout guard
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionTestResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Instance or plugin definition not found
+
+  /plugins/instances/{instance_id}/reset-circuit:
+    post:
+      summary: Manually reset an open or half_open circuit breaker and clear rate-limit cooldown
+      parameters:
+        - name: instance_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated health state (circuit_state='closed')
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginHealthStateResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Instance not found
+
+  /plugins/{plugin_id}/schema:
+    get:
+      summary: Retrieve declarative JSON Schema + normalized UI field hints for dynamic form rendering
+      parameters:
+        - name: plugin_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Plugin configuration schema and UI hints
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginSchemaResponse'
+        '404':
+          description: Plugin not found or not available
+
+  /plugins/{plugin_id}/test:
+    post:
+      summary: Test an unsaved draft configuration (optionally hydrating masked secrets from an existing instance_id) without persisting changes
+      parameters:
+        - name: plugin_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PluginDraftTestRequest'
+      responses:
+        '200':
+          description: Connection test result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionTestResponse'
+        '403':
+          description: Forbidden (RBAC)
+        '404':
+          description: Plugin or referenced instance_id not found
+        '422':
+          description: Per-field validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldValidationErrorResponse'

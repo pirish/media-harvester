@@ -82,6 +82,12 @@ export function ShellLayout({ bootstrap, activeWorkspace, children }: ShellLayou
         <nav aria-label="System" className="switcher">
           <small>Platform</small>
           <NavLink
+            to="/plugins"
+            className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+          >
+            Plugins
+          </NavLink>
+          <NavLink
             to="/system"
             className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
           >

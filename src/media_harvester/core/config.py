@@ -171,6 +171,16 @@ class InstanceConfig(BaseSettings):
     health_check_interval_seconds: int = Field(default=300, ge=10)
     frontend_dist_dir: Path | None = Field(default=None)
 
+    plugins_dir: Path | None = Field(default=None)
+    plugins_local_enabled: bool = Field(default=True)
+    plugin_default_timeout_seconds: float = Field(default=30.0, gt=0.0)
+    plugin_circuit_failure_threshold: int = Field(default=5, ge=1)
+    plugin_circuit_base_cooldown_seconds: int = Field(default=30, ge=1)
+    plugin_circuit_max_cooldown_seconds: int = Field(default=900, ge=1)
+    plugin_http_proxy_url: SecretStr | None = Field(default=None)
+    plugin_http_verify_tls: bool = Field(default=True)
+    plugin_http_user_agent: str = Field(default="MediaHarvester/0.1.0", min_length=1)
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -241,7 +251,19 @@ class InstanceConfig(BaseSettings):
                 "for headless admin bootstrap"
             )
 
+        if self.plugin_circuit_max_cooldown_seconds < self.plugin_circuit_base_cooldown_seconds:
+            raise ValueError(
+                "plugin_circuit_max_cooldown_seconds must be >= "
+                "plugin_circuit_base_cooldown_seconds"
+            )
+
         return self
+
+    @property
+    def effective_plugins_dir(self) -> Path:
+        if self.plugins_dir is not None:
+            return self.plugins_dir
+        return self.data_dir / "plugins"
 
     @property
     def enabled_media_types_tuple(self) -> tuple[MediaType, ...]:

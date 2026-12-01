@@ -74,6 +74,12 @@ def register_config_secrets(config: InstanceConfig) -> None:
         match = _URL_CREDENTIAL_RE.search(raw_url)
         if match:
             _GLOBAL_SECRET_REGISTRY.register(match.group(2))
+    if config.plugin_http_proxy_url is not None:
+        raw_proxy = config.plugin_http_proxy_url.get_secret_value()
+        _GLOBAL_SECRET_REGISTRY.register(raw_proxy)
+        match = _URL_CREDENTIAL_RE.search(raw_proxy)
+        if match:
+            _GLOBAL_SECRET_REGISTRY.register(match.group(2))
 
 
 def redact_string(text: str, registry: SecretRegistry | None = None) -> str:
