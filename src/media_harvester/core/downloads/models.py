@@ -36,6 +36,7 @@ TrackedDownloadStatus = Literal[
     "imported",
     "failed",
     "import_blocked",
+    "manual_import_required",
     "removed",
 ]
 

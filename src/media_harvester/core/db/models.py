@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -467,4 +468,194 @@ class DownloadHistoryEvent(Base):
 
     __table_args__ = (
         Index("ix_download_history_media_created", "media_type", "created_at"),
+    )
+
+
+class QualityDefinition(Base):
+    __tablename__ = "quality_definitions"
+
+    definition_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    quality_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(128), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sizing_mode: Mapped[str] = mapped_column(String(32), default="mb_per_minute", nullable=False)
+    fallback_runtime_minutes: Mapped[float | None] = mapped_column(Float, nullable=True)
+    min_size: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    preferred_size: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    max_size: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("media_type", "quality_id", name="uq_quality_definitions_media_quality"),
+        Index("ix_quality_definitions_media_rank", "media_type", "rank"),
+    )
+
+
+class QualityProfile(Base):
+    __tablename__ = "quality_profiles"
+
+    profile_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    upgrade_allowed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    cutoff_quality_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    min_custom_format_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    upgrade_until_custom_format_score: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    min_upgrade_format_score: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    preferred_protocol: Mapped[str] = mapped_column(String(16), default="usenet", nullable=False)
+    items_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    format_scores_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("media_type", "name", name="uq_quality_profiles_media_name"),
+        Index("ix_quality_profiles_media", "media_type"),
+    )
+
+
+class CustomFormat(Base):
+    __tablename__ = "custom_formats"
+
+    format_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    include_when_renaming: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    conditions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("media_type", "name", name="uq_custom_formats_media_name"),
+        Index("ix_custom_formats_media", "media_type"),
+    )
+
+
+class ReleaseProfile(Base):
+    __tablename__ = "release_profiles"
+
+    profile_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    must_contain_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    must_not_contain_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    preferred_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (Index("ix_release_profiles_media", "media_type"),)
+
+
+class NamingConfig(Base):
+    __tablename__ = "naming_configs"
+
+    media_type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    rename_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    replace_illegal_characters: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    colon_replacement: Mapped[str] = mapped_column(String(32), default="space_dash", nullable=False)
+    folder_format: Mapped[str] = mapped_column(String(512), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(512), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class ImportSettings(Base):
+    __tablename__ = "import_settings"
+
+    media_type: Mapped[str] = mapped_column(String(32), primary_key=True)
+    root_folder: Mapped[str] = mapped_column(String(1024), default="", nullable=False)
+    use_hardlinks: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    min_free_space_mb: Mapped[int] = mapped_column(Integer, default=500, nullable=False)
+    recycle_bin_path: Mapped[str] = mapped_column(String(1024), default="", nullable=False)
+    recycle_bin_cleanup_days: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    file_permissions: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    folder_permissions: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    allowed_extensions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    ignore_samples: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class TrackedLibraryFile(Base):
+    __tablename__ = "tracked_library_files"
+
+    file_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    media_item_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    relative_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    absolute_path: Mapped[str] = mapped_column(String(2048), nullable=False)
+    quality_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    custom_formats_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    release_group: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    edition: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    release_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    transfer_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_download_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    extra_tokens_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    imported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("media_type", "absolute_path", name="uq_tracked_library_files_media_path"),
+        Index("ix_tracked_library_files_media_item", "media_type", "media_item_id"),
+    )
+
+
+class MediaHistoryEvent(Base):
+    __tablename__ = "media_history_events"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    media_item_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    file_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    release_title: Mapped[str] = mapped_column(String(512), nullable=False)
+    quality_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    custom_formats_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    indexer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    download_client_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    source_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    destination_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    transfer_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    details_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_media_history_media_created", "media_type", "created_at"),
+        Index("ix_media_history_media_item", "media_type", "media_item_id"),
+        Index("ix_media_history_media_type_event", "media_type", "event_type"),
     )

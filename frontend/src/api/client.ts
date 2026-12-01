@@ -297,6 +297,25 @@ export interface IndexerTestResponse extends ConnectionTestResponse {
   capabilities: IndexerCapabilities | null;
 }
 
+export interface DecisionRejection {
+  code: string;
+  message: string;
+  severity: "permanent" | "temporary";
+}
+
+export interface DecisionResult {
+  approved: boolean;
+  quality_id: string;
+  quality_title: string;
+  is_proper: boolean;
+  is_repack: boolean;
+  matched_custom_formats: string[];
+  custom_format_score: number;
+  release_profile_score: number;
+  total_score: number;
+  rejections: DecisionRejection[];
+}
+
 export interface MediaSearchRequest {
   mode?: "interactive" | "automatic";
   query_text?: string;
@@ -311,6 +330,9 @@ export interface MediaSearchRequest {
   categories?: string[];
   bypass_cache?: boolean;
   limit?: number;
+  evaluate?: boolean;
+  sort_by_decision?: boolean;
+  quality_profile_id?: string | null;
 }
 
 export interface IndexerSearchWarning {
@@ -345,6 +367,7 @@ export interface ReleaseCandidate {
   seed_time_minutes: number | null;
   flags: string[];
   raw_attributes: Record<string, unknown>;
+  decision?: DecisionResult | null;
 }
 
 export interface MediaSearchResponse {
@@ -371,6 +394,7 @@ export type TrackedDownloadStatus =
   | "imported"
   | "failed"
   | "import_blocked"
+  | "manual_import_required"
   | "removed";
 
 export type DownloadHistoryEventType =
@@ -535,6 +559,165 @@ export interface DownloadHistoryEvent {
   event_type: DownloadHistoryEventType;
   release_title: string;
   protocol: DownloadProtocol;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export type SizingMode = "mb_per_minute" | "total_mb";
+export type ColonReplacementMode =
+  | "delete"
+  | "dash"
+  | "space_dash"
+  | "space_dash_space"
+  | "smart";
+
+export interface QualityDefinition {
+  definition_id: string;
+  media_type: MediaType;
+  quality_id: string;
+  title: string;
+  rank: number;
+  sizing_mode: SizingMode;
+  fallback_runtime_minutes: number | null;
+  min_size: number;
+  preferred_size: number;
+  max_size: number;
+}
+
+export interface QualityProfileItem {
+  id: string;
+  name: string;
+  allowed: boolean;
+  quality_ids: string[];
+}
+
+export interface QualityProfile {
+  profile_id: string;
+  media_type: MediaType;
+  name: string;
+  is_default: boolean;
+  upgrade_allowed: boolean;
+  cutoff_quality_id: string;
+  min_custom_format_score: number;
+  upgrade_until_custom_format_score: number;
+  min_upgrade_format_score: number;
+  preferred_protocol: DownloadProtocol;
+  items: QualityProfileItem[];
+  format_scores: Record<string, number>;
+}
+
+export interface CustomFormatCondition {
+  name: string;
+  condition_type:
+    | "release_title"
+    | "release_group"
+    | "source"
+    | "resolution"
+    | "codec"
+    | "edition"
+    | "language"
+    | "indexer_flag"
+    | "quality_modifier";
+  pattern: string;
+  negate: boolean;
+  required: boolean;
+}
+
+export interface CustomFormat {
+  format_id: string;
+  media_type: MediaType;
+  name: string;
+  include_when_renaming: boolean;
+  conditions: CustomFormatCondition[];
+}
+
+export interface ReleaseProfile {
+  profile_id: string;
+  media_type: MediaType;
+  name: string;
+  enabled: boolean;
+  must_contain: string[];
+  must_not_contain: string[];
+  preferred: Array<{ term: string; score: number }>;
+  tags: string[];
+}
+
+export interface NamingConfig {
+  media_type: MediaType;
+  rename_enabled: boolean;
+  replace_illegal_characters: boolean;
+  colon_replacement: ColonReplacementMode;
+  folder_format: string;
+  file_format: string;
+}
+
+export interface NamingPreviewResponse {
+  folder_name: string;
+  file_name: string;
+  relative_path: string;
+}
+
+export interface ImportSettings {
+  media_type: MediaType;
+  root_folder: string;
+  use_hardlinks: boolean;
+  min_free_space_mb: number;
+  recycle_bin_path: string;
+  recycle_bin_cleanup_days: number;
+  file_permissions: string;
+  folder_permissions: string;
+  allowed_extensions: string[];
+  ignore_samples: boolean;
+}
+
+export interface ManualImportCandidate {
+  source_path: string;
+  file_name: string;
+  size_bytes: number;
+  classification: string;
+  parsed_quality_id: string;
+  parsed_quality_title: string;
+  suggested_title: string;
+  suggested_year: number | null;
+  warnings: string[];
+}
+
+export interface ImportResult {
+  status: string;
+  imported_files: Array<Record<string, unknown>>;
+  recycle_bin_paths: string[];
+  warnings: string[];
+  history_event_ids: string[];
+}
+
+export interface LibraryRenamePreviewItem {
+  file_id: string;
+  title: string;
+  current_path: string;
+  target_path: string;
+  will_change: boolean;
+}
+
+export interface LibraryRenameResult {
+  renamed_count: number;
+  skipped_count: number;
+  results: LibraryRenamePreviewItem[];
+}
+
+export interface MediaHistoryEvent {
+  event_id: string;
+  media_type: MediaType;
+  event_type: string;
+  media_item_id: string | null;
+  file_id: string | null;
+  release_title: string;
+  quality_id: string | null;
+  custom_formats: string[];
+  indexer_id: string | null;
+  download_client_id: string | null;
+  source_path: string | null;
+  destination_path: string | null;
+  transfer_mode: string | null;
   details: Record<string, unknown>;
   created_at: string;
 }
@@ -812,4 +995,116 @@ export const apiClient = {
     requestJson<DownloadHistoryEvent[]>(
       `/api/v1/${encodeURIComponent(mediaType)}/download-history?limit=${limit}`,
     ),
+  evaluateMediaDecisions: (mediaType: MediaType, payload: Record<string, unknown>) =>
+    requestJson<Record<string, unknown>>(
+      `/api/v1/${encodeURIComponent(mediaType)}/decisions/evaluate`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  fetchQualityDefinitions: (mediaType: MediaType) =>
+    requestJson<QualityDefinition[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/quality-definitions`,
+    ),
+  updateQualityDefinition: (
+    mediaType: MediaType,
+    qualityId: string,
+    payload: {
+      min_size: number;
+      preferred_size: number;
+      max_size: number;
+      sizing_mode?: SizingMode;
+      fallback_runtime_minutes?: number | null;
+    },
+  ) =>
+    requestJson<QualityDefinition>(
+      `/api/v1/${encodeURIComponent(mediaType)}/quality-definitions/${encodeURIComponent(qualityId)}`,
+      { method: "PUT", body: JSON.stringify(payload) },
+    ),
+  fetchQualityProfiles: (mediaType: MediaType) =>
+    requestJson<QualityProfile[]>(`/api/v1/${encodeURIComponent(mediaType)}/quality-profiles`),
+  createQualityProfile: (mediaType: MediaType, payload: Omit<QualityProfile, "profile_id" | "media_type">) =>
+    requestJson<QualityProfile>(`/api/v1/${encodeURIComponent(mediaType)}/quality-profiles`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteQualityProfile: (mediaType: MediaType, profileId: string) =>
+    requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/quality-profiles/${encodeURIComponent(profileId)}`,
+      { method: "DELETE" },
+    ),
+  fetchCustomFormats: (mediaType: MediaType) =>
+    requestJson<CustomFormat[]>(`/api/v1/${encodeURIComponent(mediaType)}/custom-formats`),
+  createCustomFormat: (mediaType: MediaType, payload: Omit<CustomFormat, "format_id" | "media_type">) =>
+    requestJson<CustomFormat>(`/api/v1/${encodeURIComponent(mediaType)}/custom-formats`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomFormat: (mediaType: MediaType, formatId: string) =>
+    requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/custom-formats/${encodeURIComponent(formatId)}`,
+      { method: "DELETE" },
+    ),
+  fetchReleaseProfiles: (mediaType: MediaType) =>
+    requestJson<ReleaseProfile[]>(`/api/v1/${encodeURIComponent(mediaType)}/release-profiles`),
+  createReleaseProfile: (
+    mediaType: MediaType,
+    payload: Omit<ReleaseProfile, "profile_id" | "media_type">,
+  ) =>
+    requestJson<ReleaseProfile>(`/api/v1/${encodeURIComponent(mediaType)}/release-profiles`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteReleaseProfile: (mediaType: MediaType, profileId: string) =>
+    requestJson<void>(
+      `/api/v1/${encodeURIComponent(mediaType)}/release-profiles/${encodeURIComponent(profileId)}`,
+      { method: "DELETE" },
+    ),
+  fetchNamingConfig: (mediaType: MediaType) =>
+    requestJson<NamingConfig>(`/api/v1/${encodeURIComponent(mediaType)}/naming`),
+  updateNamingConfig: (mediaType: MediaType, payload: Omit<NamingConfig, "media_type">) =>
+    requestJson<NamingConfig>(`/api/v1/${encodeURIComponent(mediaType)}/naming`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  previewNaming: (mediaType: MediaType, payload: Record<string, unknown>) =>
+    requestJson<NamingPreviewResponse>(`/api/v1/${encodeURIComponent(mediaType)}/naming/preview`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  fetchImportSettings: (mediaType: MediaType) =>
+    requestJson<ImportSettings>(`/api/v1/${encodeURIComponent(mediaType)}/import-settings`),
+  updateImportSettings: (mediaType: MediaType, payload: Partial<Omit<ImportSettings, "media_type">>) =>
+    requestJson<ImportSettings>(`/api/v1/${encodeURIComponent(mediaType)}/import-settings`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  scanManualImport: (mediaType: MediaType, path: string) =>
+    requestJson<ManualImportCandidate[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/manual-import/scan`,
+      { method: "POST", body: JSON.stringify({ path }) },
+    ),
+  executeManualImport: (
+    mediaType: MediaType,
+    payload: { transfer_mode?: "auto" | "hardlink" | "copy" | "move"; items: Array<Record<string, unknown>> },
+  ) =>
+    requestJson<ImportResult>(`/api/v1/${encodeURIComponent(mediaType)}/manual-import`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  previewLibraryRename: (mediaType: MediaType, fileIds?: string[]) =>
+    requestJson<LibraryRenamePreviewItem[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/library/rename/preview`,
+      { method: "POST", body: JSON.stringify({ file_ids: fileIds ?? [] }) },
+    ),
+  executeLibraryRename: (mediaType: MediaType, fileIds: string[]) =>
+    requestJson<LibraryRenameResult>(`/api/v1/${encodeURIComponent(mediaType)}/library/rename`, {
+      method: "POST",
+      body: JSON.stringify({ file_ids: fileIds }),
+    }),
+  fetchMediaHistory: (mediaType: MediaType, eventType?: string, limit = 100) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (eventType) params.set("event_type", eventType);
+    return requestJson<MediaHistoryEvent[]>(
+      `/api/v1/${encodeURIComponent(mediaType)}/history?${params.toString()}`,
+    );
+  },
 };

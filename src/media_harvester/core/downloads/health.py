@@ -10,7 +10,7 @@ from media_harvester.core.health.contracts import HealthCheckOutcome
 
 
 class DownloadPathsHealthCheck:
-    """Reports TrackedDownload items blocked by unreachable local paths after Remote Path Mapping."""
+    """Reports TrackedDownload items blocked by unreachable local paths after path mapping."""
 
     check_key = "core.downloads.paths"
     source = "core.downloads.paths"
@@ -48,7 +48,9 @@ class DownloadPathsHealthCheck:
             media_type=self.media_type,
             severity="warning",
             code="DOWNLOAD_PATH_UNMAPPED",
-            message=f"{len(blocked)} completed download(s) blocked by unreachable local path: {sample}",
+            message=(
+                f"{len(blocked)} completed download(s) blocked by unreachable local path: {sample}"
+            ),
             remediation=(
                 "Configure a Remote Path Mapping under Plugins or verify container volume mounts "
                 "so the download client output path is reachable by Media Harvester."

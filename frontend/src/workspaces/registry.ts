@@ -3,6 +3,7 @@ import type { MediaType, WorkspaceDescriptor } from "../api/client";
 
 export interface WorkspaceProps {
   workspace: WorkspaceDescriptor;
+  isAdmin?: boolean;
 }
 
 export type LazyWorkspaceLoader = () => Promise<{

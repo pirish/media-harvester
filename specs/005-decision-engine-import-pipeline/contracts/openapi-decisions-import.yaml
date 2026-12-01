@@ -1,0 +1,1001 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester — Decision Engine, Quality Profiles & Import Pipeline API
+  version: 0.5.0
+  description: >
+    Per-media-type Quality Definitions, Quality Profiles, Custom Formats, Release Profiles,
+    deterministic Release Decision Engine, Naming Templates & Preview, Safe File Import Settings,
+    Manual Import, Library Rename / Organize, and immutable Media History APIs.
+    Mounted strictly on enabled media domains; disabled domains return 404 Not Found.
+paths:
+  /api/v1/{media_type}/decisions/evaluate:
+    post:
+      summary: Evaluate and deterministically rank release candidates
+      operationId: evaluateDecisions
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionEvaluateRequest"
+      responses:
+        "200":
+          description: Ranked evaluated candidates with approval status, scores, and rejections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DecisionEvaluateResponse"
+        "404":
+          $ref: "#/components/responses/DomainDisabled"
+
+  /api/v1/{media_type}/quality-definitions:
+    get:
+      summary: List Quality Definitions for an enabled media type
+      operationId: listQualityDefinitions
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Media-scoped Quality Definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QualityDefinitionResponse"
+        "404":
+          $ref: "#/components/responses/DomainDisabled"
+
+  /api/v1/{media_type}/quality-definitions/{quality_id}:
+    put:
+      summary: Update size bounds for a Quality Definition
+      operationId: updateQualityDefinition
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: quality_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityDefinitionUpdateRequest"
+      responses:
+        "200":
+          description: Updated Quality Definition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityDefinitionResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/quality-profiles:
+    get:
+      summary: List Quality Profiles for an enabled media type
+      operationId: listQualityProfiles
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Media-scoped Quality Profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QualityProfileResponse"
+    post:
+      summary: Create a Quality Profile
+      operationId: createQualityProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfileUpsertRequest"
+      responses:
+        "201":
+          description: Created Quality Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfileResponse"
+
+  /api/v1/{media_type}/quality-profiles/{profile_id}:
+    put:
+      summary: Update a Quality Profile
+      operationId: updateQualityProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QualityProfileUpsertRequest"
+      responses:
+        "200":
+          description: Updated Quality Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QualityProfileResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete a Quality Profile
+      operationId: deleteQualityProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Quality Profile deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/custom-formats:
+    get:
+      summary: List Custom Formats for an enabled media type
+      operationId: listCustomFormats
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Media-scoped Custom Formats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomFormatResponse"
+    post:
+      summary: Create a Custom Format
+      operationId: createCustomFormat
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFormatUpsertRequest"
+      responses:
+        "201":
+          description: Created Custom Format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFormatResponse"
+
+  /api/v1/{media_type}/custom-formats/{format_id}:
+    put:
+      summary: Update a Custom Format
+      operationId: updateCustomFormat
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: format_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFormatUpsertRequest"
+      responses:
+        "200":
+          description: Updated Custom Format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomFormatResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete a Custom Format
+      operationId: deleteCustomFormat
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: format_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Custom Format deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/release-profiles:
+    get:
+      summary: List Release Profiles for an enabled media type
+      operationId: listReleaseProfiles
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Media-scoped Release Profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReleaseProfileResponse"
+    post:
+      summary: Create a Release Profile
+      operationId: createReleaseProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseProfileUpsertRequest"
+      responses:
+        "201":
+          description: Created Release Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseProfileResponse"
+
+  /api/v1/{media_type}/release-profiles/{profile_id}:
+    put:
+      summary: Update a Release Profile
+      operationId: updateReleaseProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseProfileUpsertRequest"
+      responses:
+        "200":
+          description: Updated Release Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseProfileResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete a Release Profile
+      operationId: deleteReleaseProfile
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Release Profile deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/{media_type}/naming:
+    get:
+      summary: Get Naming Configuration for an enabled media type
+      operationId: getNamingConfig
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Naming Configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingConfigResponse"
+    put:
+      summary: Update Naming Configuration for an enabled media type
+      operationId: updateNamingConfig
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamingConfigUpdateRequest"
+      responses:
+        "200":
+          description: Updated Naming Configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingConfigResponse"
+
+  /api/v1/{media_type}/naming/preview:
+    post:
+      summary: Dry-run Naming Template preview without touching disk
+      operationId: previewNaming
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamingPreviewRequest"
+      responses:
+        "200":
+          description: Exact formatted folder and file paths
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingPreviewResponse"
+
+  /api/v1/{media_type}/import-settings:
+    get:
+      summary: Get Import Settings for an enabled media type (authenticated read)
+      operationId: getImportSettings
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      responses:
+        "200":
+          description: Import Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportSettingsResponse"
+    put:
+      summary: Update Import Settings (admin-only write)
+      operationId: updateImportSettings
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportSettingsUpdateRequest"
+      responses:
+        "200":
+          description: Updated Import Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportSettingsResponse"
+        "403":
+          description: Admin role required
+
+  /api/v1/{media_type}/manual-import/scan:
+    post:
+      summary: Scan a local folder or completed download for Manual Import candidates
+      operationId: scanManualImport
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualImportScanRequest"
+      responses:
+        "200":
+          description: Detected files with parsed quality, classification, and warnings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManualImportCandidateResponse"
+
+  /api/v1/{media_type}/manual-import:
+    post:
+      summary: Execute Safe File Transfer Engine for selected Manual Import items
+      operationId: executeManualImport
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualImportExecuteRequest"
+      responses:
+        "200":
+          description: Import execution result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportResultResponse"
+
+  /api/v1/{media_type}/library/rename/preview:
+    post:
+      summary: Preview Library Rename / Organize diffs without touching disk
+      operationId: previewLibraryRename
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryRenamePreviewRequest"
+      responses:
+        "200":
+          description: Planned old-to-new path diffs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LibraryRenamePreviewItemResponse"
+
+  /api/v1/{media_type}/library/rename:
+    post:
+      summary: Execute safe Library Rename / Organize for selected tracked library files
+      operationId: executeLibraryRename
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryRenameExecuteRequest"
+      responses:
+        "200":
+          description: Library Rename execution result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryRenameResultResponse"
+
+  /api/v1/{media_type}/history:
+    get:
+      summary: List immutable Media History audit events for an enabled media type
+      operationId: listMediaHistory
+      parameters:
+        - $ref: "#/components/parameters/MediaType"
+        - name: event_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: media_item_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: Filtered immutable Media History events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MediaHistoryEventResponse"
+
+components:
+  parameters:
+    MediaType:
+      name: media_type
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [movies, audiobooks, tv, music, books]
+
+  responses:
+    DomainDisabled:
+      description: Media type is disabled on this instance (404 Not Found)
+    NotFound:
+      description: Resource not found
+
+  schemas:
+    DecisionRejectionSchema:
+      type: object
+      required: [code, message, severity]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [permanent, temporary]
+
+    DecisionResultSchema:
+      type: object
+      required: [approved, quality_id, quality_title, matched_custom_formats, custom_format_score, release_profile_score, total_score, rejections]
+      properties:
+        approved:
+          type: boolean
+        quality_id:
+          type: string
+        quality_title:
+          type: string
+        is_proper:
+          type: boolean
+        is_repack:
+          type: boolean
+        matched_custom_formats:
+          type: array
+          items:
+            type: string
+        custom_format_score:
+          type: integer
+        release_profile_score:
+          type: integer
+        total_score:
+          type: integer
+        rejections:
+          type: array
+          items:
+            $ref: "#/components/schemas/DecisionRejectionSchema"
+
+    DecisionEvaluateRequest:
+      type: object
+      required: [candidates]
+      properties:
+        candidates:
+          type: array
+          items:
+            type: object
+        quality_profile_id:
+          type: [string, "null"]
+        expected_title:
+          type: [string, "null"]
+        expected_year:
+          type: [integer, "null"]
+        existing_quality_id:
+          type: [string, "null"]
+        existing_custom_format_score:
+          type: [integer, "null"]
+        duration_minutes:
+          type: [number, "null"]
+        tags:
+          type: array
+          items:
+            type: string
+
+    DecisionEvaluateResponse:
+      type: object
+      required: [media_type, quality_profile_id, quality_profile_name, results, approved_count, rejected_count, elapsed_ms]
+      properties:
+        media_type:
+          type: string
+        quality_profile_id:
+          type: string
+        quality_profile_name:
+          type: string
+        results:
+          type: array
+          items:
+            type: object
+        approved_count:
+          type: integer
+        rejected_count:
+          type: integer
+        elapsed_ms:
+          type: number
+
+    QualityDefinitionUpdateRequest:
+      type: object
+      required: [min_size, preferred_size, max_size]
+      properties:
+        title:
+          type: [string, "null"]
+        sizing_mode:
+          type: [string, "null"]
+          enum: [mb_per_minute, total_mb, null]
+        fallback_runtime_minutes:
+          type: [number, "null"]
+        min_size:
+          type: number
+        preferred_size:
+          type: number
+        max_size:
+          type: number
+
+    QualityDefinitionResponse:
+      type: object
+      required: [definition_id, media_type, quality_id, title, rank, sizing_mode, min_size, preferred_size, max_size]
+      properties:
+        definition_id:
+          type: string
+        media_type:
+          type: string
+        quality_id:
+          type: string
+        title:
+          type: string
+        rank:
+          type: integer
+        sizing_mode:
+          type: string
+          enum: [mb_per_minute, total_mb]
+        fallback_runtime_minutes:
+          type: [number, "null"]
+        min_size:
+          type: number
+        preferred_size:
+          type: number
+        max_size:
+          type: number
+
+    QualityProfileUpsertRequest:
+      type: object
+      required: [name, cutoff_quality_id, items]
+      properties:
+        name:
+          type: string
+        is_default:
+          type: boolean
+        upgrade_allowed:
+          type: boolean
+        cutoff_quality_id:
+          type: string
+        min_custom_format_score:
+          type: integer
+        upgrade_until_custom_format_score:
+          type: integer
+        min_upgrade_format_score:
+          type: integer
+        preferred_protocol:
+          type: string
+          enum: [usenet, torrent]
+        items:
+          type: array
+          items:
+            type: object
+        format_scores:
+          type: object
+
+    QualityProfileResponse:
+      allOf:
+        - $ref: "#/components/schemas/QualityProfileUpsertRequest"
+        - type: object
+          required: [profile_id, media_type]
+          properties:
+            profile_id:
+              type: string
+            media_type:
+              type: string
+
+    CustomFormatUpsertRequest:
+      type: object
+      required: [name, conditions]
+      properties:
+        name:
+          type: string
+        include_when_renaming:
+          type: boolean
+        conditions:
+          type: array
+          items:
+            type: object
+
+    CustomFormatResponse:
+      allOf:
+        - $ref: "#/components/schemas/CustomFormatUpsertRequest"
+        - type: object
+          required: [format_id, media_type]
+          properties:
+            format_id:
+              type: string
+            media_type:
+              type: string
+
+    ReleaseProfileUpsertRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        must_contain:
+          type: array
+          items:
+            type: string
+        must_not_contain:
+          type: array
+          items:
+            type: string
+        preferred:
+          type: array
+          items:
+            type: object
+        tags:
+          type: array
+          items:
+            type: string
+
+    ReleaseProfileResponse:
+      allOf:
+        - $ref: "#/components/schemas/ReleaseProfileUpsertRequest"
+        - type: object
+          required: [profile_id, media_type]
+          properties:
+            profile_id:
+              type: string
+            media_type:
+              type: string
+
+    NamingConfigUpdateRequest:
+      type: object
+      required: [folder_format, file_format]
+      properties:
+        rename_enabled:
+          type: boolean
+        replace_illegal_characters:
+          type: boolean
+        colon_replacement:
+          type: string
+          enum: [delete, dash, space_dash, space_dash_space, smart]
+        folder_format:
+          type: string
+        file_format:
+          type: string
+
+    NamingConfigResponse:
+      allOf:
+        - $ref: "#/components/schemas/NamingConfigUpdateRequest"
+        - type: object
+          required: [media_type]
+          properties:
+            media_type:
+              type: string
+
+    NamingPreviewRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+        year:
+          type: [integer, "null"]
+        quality_title:
+          type: [string, "null"]
+        edition:
+          type: [string, "null"]
+        release_group:
+          type: [string, "null"]
+        custom_formats:
+          type: array
+          items:
+            type: string
+        extension:
+          type: string
+        extra_tokens:
+          type: object
+        folder_format_override:
+          type: [string, "null"]
+        file_format_override:
+          type: [string, "null"]
+        colon_replacement_override:
+          type: [string, "null"]
+
+    NamingPreviewResponse:
+      type: object
+      required: [folder_name, file_name, relative_path]
+      properties:
+        folder_name:
+          type: string
+        file_name:
+          type: string
+        relative_path:
+          type: string
+
+    ImportSettingsUpdateRequest:
+      type: object
+      properties:
+        root_folder:
+          type: string
+        use_hardlinks:
+          type: boolean
+        min_free_space_mb:
+          type: integer
+        recycle_bin_path:
+          type: string
+        recycle_bin_cleanup_days:
+          type: integer
+        file_permissions:
+          type: string
+        folder_permissions:
+          type: string
+        allowed_extensions:
+          type: array
+          items:
+            type: string
+        ignore_samples:
+          type: boolean
+
+    ImportSettingsResponse:
+      allOf:
+        - $ref: "#/components/schemas/ImportSettingsUpdateRequest"
+        - type: object
+          required: [media_type]
+          properties:
+            media_type:
+              type: string
+
+    ManualImportScanRequest:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+
+    ManualImportCandidateResponse:
+      type: object
+      required: [source_path, file_name, size_bytes, classification, parsed_quality_id, parsed_quality_title, suggested_title, warnings]
+      properties:
+        source_path:
+          type: string
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+        classification:
+          type: string
+        parsed_quality_id:
+          type: string
+        parsed_quality_title:
+          type: string
+        suggested_title:
+          type: string
+        suggested_year:
+          type: [integer, "null"]
+        warnings:
+          type: array
+          items:
+            type: string
+
+    ManualImportExecuteRequest:
+      type: object
+      required: [items]
+      properties:
+        transfer_mode:
+          type: string
+          enum: [auto, hardlink, copy, move]
+        items:
+          type: array
+          items:
+            type: object
+
+    ImportResultResponse:
+      type: object
+      required: [status, imported_files, warnings, history_event_ids]
+      properties:
+        status:
+          type: string
+        imported_files:
+          type: array
+          items:
+            type: object
+        recycle_bin_paths:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        history_event_ids:
+          type: array
+          items:
+            type: string
+
+    LibraryRenamePreviewRequest:
+      type: object
+      properties:
+        file_ids:
+          type: array
+          items:
+            type: string
+
+    LibraryRenamePreviewItemResponse:
+      type: object
+      required: [file_id, title, current_path, target_path, will_change]
+      properties:
+        file_id:
+          type: string
+        title:
+          type: string
+        current_path:
+          type: string
+        target_path:
+          type: string
+        will_change:
+          type: boolean
+
+    LibraryRenameExecuteRequest:
+      type: object
+      required: [file_ids]
+      properties:
+        file_ids:
+          type: array
+          items:
+            type: string
+
+    LibraryRenameResultResponse:
+      type: object
+      required: [renamed_count, skipped_count, results]
+      properties:
+        renamed_count:
+          type: integer
+        skipped_count:
+          type: integer
+        results:
+          type: array
+          items:
+            type: object
+
+    MediaHistoryEventResponse:
+      type: object
+      required: [event_id, media_type, event_type, release_title, custom_formats, details, created_at]
+      properties:
+        event_id:
+          type: string
+        media_type:
+          type: string
+        event_type:
+          type: string
+        media_item_id:
+          type: [string, "null"]
+        file_id:
+          type: [string, "null"]
+        release_title:
+          type: string
+        quality_id:
+          type: [string, "null"]
+        custom_formats:
+          type: array
+          items:
+            type: string
+        indexer_id:
+          type: [string, "null"]
+        download_client_id:
+          type: [string, "null"]
+        source_path:
+          type: [string, "null"]
+        destination_path:
+          type: [string, "null"]
+        transfer_mode:
+          type: [string, "null"]
+        details:
+          type: object
+        created_at:
+          type: string
+          format: date-time

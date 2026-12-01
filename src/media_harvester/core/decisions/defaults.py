@@ -1,0 +1,201 @@
+"""Starter Quality Definitions, default Quality Profiles, Naming Configs & Import Settings.
+
+Seeded strictly for enabled media domains (Constitution Principle III & IV).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from media_harvester.core.config import MediaType
+from media_harvester.core.decisions.models import QualityProfileItemDTO, SizingMode
+from media_harvester.core.importing.models import ColonReplacementMode
+
+
+@dataclass(frozen=True, slots=True)
+class QualityDefSeed:
+    quality_id: str
+    title: str
+    rank: int
+    sizing_mode: SizingMode
+    fallback_runtime_minutes: float | None
+    min_size: float
+    preferred_size: float
+    max_size: float
+
+
+@dataclass(frozen=True, slots=True)
+class QualityProfileSeed:
+    name: str
+    cutoff_quality_id: str
+    allowed_quality_ids: tuple[str, ...]
+    upgrade_allowed: bool = True
+    preferred_protocol: str = "usenet"
+
+
+@dataclass(frozen=True, slots=True)
+class NamingSeed:
+    folder_format: str
+    file_format: str
+    colon_replacement: ColonReplacementMode = "space_dash"
+
+
+@dataclass(frozen=True, slots=True)
+class ImportSettingsSeed:
+    allowed_extensions: tuple[str, ...]
+    min_free_space_mb: int = 500
+    use_hardlinks: bool = True
+    recycle_bin_cleanup_days: int = 0  # Disabled by default (Clarification Q4)
+    ignore_samples: bool = True
+
+
+STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
+    "movies": (
+        QualityDefSeed("cam", "CAM", 10, "mb_per_minute", 110.0, 0.0, 0.0, 30.0),
+        QualityDefSeed("sdtv", "SDTV", 20, "mb_per_minute", 110.0, 2.0, 10.0, 35.0),
+        QualityDefSeed("webdl_720p", "WEBDL-720p", 30, "mb_per_minute", 110.0, 5.0, 30.0, 80.0),
+        QualityDefSeed("bluray_720p", "Bluray-720p", 40, "mb_per_minute", 110.0, 10.0, 50.0, 120.0),
+        QualityDefSeed("webdl_1080p", "WEBDL-1080p", 50, "mb_per_minute", 110.0, 15.0, 70.0, 160.0),
+        QualityDefSeed(
+            "bluray_1080p", "Bluray-1080p", 60, "mb_per_minute", 110.0, 25.0, 110.0, 250.0
+        ),
+        QualityDefSeed(
+            "remux_1080p", "Remux-1080p", 70, "mb_per_minute", 110.0, 120.0, 280.0, 450.0
+        ),
+        QualityDefSeed(
+            "webdl_2160p", "WEBDL-2160p", 80, "mb_per_minute", 110.0, 50.0, 180.0, 350.0
+        ),
+        QualityDefSeed(
+            "bluray_2160p", "Bluray-2160p", 90, "mb_per_minute", 110.0, 80.0, 260.0, 500.0
+        ),
+        QualityDefSeed(
+            "remux_2160p", "Remux-2160p", 100, "mb_per_minute", 110.0, 250.0, 600.0, 0.0
+        ),
+    ),
+    "tv": (
+        QualityDefSeed("sdtv", "SDTV", 10, "mb_per_minute", 45.0, 2.0, 10.0, 35.0),
+        QualityDefSeed("webdl_720p", "WEBDL-720p", 20, "mb_per_minute", 45.0, 5.0, 25.0, 75.0),
+        QualityDefSeed("bluray_720p", "Bluray-720p", 30, "mb_per_minute", 45.0, 10.0, 45.0, 110.0),
+        QualityDefSeed("webdl_1080p", "WEBDL-1080p", 40, "mb_per_minute", 45.0, 15.0, 65.0, 150.0),
+        QualityDefSeed(
+            "bluray_1080p", "Bluray-1080p", 50, "mb_per_minute", 45.0, 25.0, 110.0, 250.0
+        ),
+        QualityDefSeed(
+            "webdl_2160p", "WEBDL-2160p", 60, "mb_per_minute", 45.0, 50.0, 180.0, 350.0
+        ),
+        QualityDefSeed(
+            "bluray_2160p", "Bluray-2160p", 70, "mb_per_minute", 45.0, 80.0, 260.0, 0.0
+        ),
+    ),
+    "audiobooks": (
+        QualityDefSeed("mp3_64", "MP3-64", 10, "mb_per_minute", 600.0, 0.2, 0.5, 1.2),
+        QualityDefSeed("mp3_128", "MP3-128", 20, "mb_per_minute", 600.0, 0.5, 1.0, 2.0),
+        QualityDefSeed("mp3_320", "MP3-320", 30, "mb_per_minute", 600.0, 1.0, 2.4, 4.0),
+        QualityDefSeed("m4b_hq", "M4B-HQ", 40, "mb_per_minute", 600.0, 0.4, 1.5, 5.0),
+        QualityDefSeed(
+            "flac_audiobook", "FLAC-Audiobook", 50, "mb_per_minute", 600.0, 2.0, 6.0, 0.0
+        ),
+    ),
+    "music": (
+        QualityDefSeed("mp3_192", "MP3-192", 10, "mb_per_minute", 45.0, 0.8, 1.4, 2.5),
+        QualityDefSeed("mp3_320", "MP3-320", 20, "mb_per_minute", 45.0, 1.5, 2.4, 4.5),
+        QualityDefSeed("flac_16bit", "FLAC", 30, "mb_per_minute", 45.0, 4.0, 8.0, 18.0),
+        QualityDefSeed("flac_24bit", "FLAC-24bit", 40, "mb_per_minute", 45.0, 8.0, 22.0, 0.0),
+    ),
+    "books": (
+        QualityDefSeed("pdf", "PDF", 10, "total_mb", None, 0.1, 15.0, 500.0),
+        QualityDefSeed("mobi", "MOBI", 20, "total_mb", None, 0.05, 5.0, 100.0),
+        QualityDefSeed("azw3", "AZW3", 30, "total_mb", None, 0.05, 5.0, 100.0),
+        QualityDefSeed("epub", "EPUB", 40, "total_mb", None, 0.05, 5.0, 150.0),
+        QualityDefSeed("cbz", "CBZ", 50, "total_mb", None, 1.0, 80.0, 2000.0),
+    ),
+}
+
+STARTER_DEFAULT_PROFILE: dict[MediaType, QualityProfileSeed] = {
+    "movies": QualityProfileSeed(
+        name="HD-1080p",
+        cutoff_quality_id="bluray_1080p",
+        allowed_quality_ids=("webdl_720p", "bluray_720p", "webdl_1080p", "bluray_1080p"),
+    ),
+    "tv": QualityProfileSeed(
+        name="HD-1080p",
+        cutoff_quality_id="bluray_1080p",
+        allowed_quality_ids=("webdl_720p", "bluray_720p", "webdl_1080p", "bluray_1080p"),
+    ),
+    "audiobooks": QualityProfileSeed(
+        name="Standard M4B",
+        cutoff_quality_id="m4b_hq",
+        allowed_quality_ids=("mp3_128", "mp3_320", "m4b_hq", "flac_audiobook"),
+    ),
+    "music": QualityProfileSeed(
+        name="Lossless",
+        cutoff_quality_id="flac_16bit",
+        allowed_quality_ids=("mp3_320", "flac_16bit", "flac_24bit"),
+    ),
+    "books": QualityProfileSeed(
+        name="Standard eBook",
+        cutoff_quality_id="epub",
+        allowed_quality_ids=("pdf", "mobi", "azw3", "epub"),
+    ),
+}
+
+STARTER_NAMING_CONFIGS: dict[MediaType, NamingSeed] = {
+    "movies": NamingSeed(
+        folder_format="{Title} ({Year})",
+        file_format="{Title} ({Year}) {[Edition Tags]} [{Quality Title}]{ - Release Group}",
+    ),
+    "tv": NamingSeed(
+        folder_format="{Series Title}/Season {Season:02d}",
+        file_format="{Series Title} - S{Season:02d}E{Episode:02d} - {Title} [{Quality Title}]",
+    ),
+    "audiobooks": NamingSeed(
+        folder_format="{Author}/{Title} {(Year)}",
+        file_format="{Title} {[Edition Tags]} [{Quality Title}]",
+    ),
+    "music": NamingSeed(
+        folder_format="{Artist}/{Album} ({Year})",
+        file_format="{Track:02d} - {Title}",
+    ),
+    "books": NamingSeed(
+        folder_format="{Author}/{Title} {(Year)}",
+        file_format="{Title} - {Author} [{Quality Title}]",
+    ),
+}
+
+STARTER_IMPORT_SETTINGS: dict[MediaType, ImportSettingsSeed] = {
+    "movies": ImportSettingsSeed(
+        allowed_extensions=(".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".m2ts", ".webm"),
+        min_free_space_mb=1024,
+    ),
+    "tv": ImportSettingsSeed(
+        allowed_extensions=(".mkv", ".mp4", ".m4v", ".avi", ".mov", ".ts", ".webm"),
+        min_free_space_mb=512,
+    ),
+    "audiobooks": ImportSettingsSeed(
+        allowed_extensions=(".m4b", ".m4a", ".mp3", ".flac", ".ogg", ".opus", ".aac"),
+        min_free_space_mb=256,
+    ),
+    "music": ImportSettingsSeed(
+        allowed_extensions=(".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav", ".alac", ".aiff"),
+        min_free_space_mb=256,
+    ),
+    "books": ImportSettingsSeed(
+        allowed_extensions=(".epub", ".azw3", ".mobi", ".pdf", ".cbz", ".cbr", ".fb2"),
+        min_free_space_mb=128,
+    ),
+}
+
+
+def build_default_profile_items(media_type: MediaType) -> list[QualityProfileItemDTO]:
+    defs = STARTER_QUALITY_DEFINITIONS[media_type]
+    profile_seed = STARTER_DEFAULT_PROFILE[media_type]
+    allowed = set(profile_seed.allowed_quality_ids)
+    return [
+        QualityProfileItemDTO(
+            id=qd.quality_id,
+            name=qd.title,
+            allowed=qd.quality_id in allowed,
+            quality_ids=[qd.quality_id],
+        )
+        for qd in defs
+    ]

@@ -416,7 +416,11 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
                 status = "queued"
 
             size_val = item.get("total_size") or item.get("size")
-            size_bytes = int(size_val) if isinstance(size_val, (int, float)) and size_val >= 0 else None
+            size_bytes = (
+                int(size_val)
+                if isinstance(size_val, (int, float)) and size_val >= 0
+                else None
+            )
             rem_val = item.get("amount_left")
             remaining_bytes = (
                 int(rem_val) if isinstance(rem_val, (int, float)) and rem_val >= 0 else None
@@ -427,7 +431,8 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
                 if isinstance(eta_raw, (int, float)) and 0 <= int(eta_raw) < 8_640_000
                 else None
             )
-            output_path = str(item.get("content_path") or item.get("save_path") or "").strip() or None
+            raw_out = str(item.get("content_path") or item.get("save_path") or "").strip()
+            output_path = raw_out or None
             cat_val = str(item.get("category") or "").strip() or None
 
             results.append(

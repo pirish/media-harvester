@@ -7,11 +7,22 @@ from pydantic import BaseModel, Field
 
 from media_harvester.core.auth.contracts import AuthSource
 from media_harvester.core.config import AuthMode, InstanceMode, MediaType, ProcessRole, Role
+from media_harvester.core.decisions.models import (
+    CustomFormatConditionType,
+    RejectionSeverity,
+    SizingMode,
+)
 from media_harvester.core.downloads.models import (
     DownloadHistoryEventType,
     TrackedDownloadStatus,
 )
 from media_harvester.core.health.contracts import HealthSeverity
+from media_harvester.core.importing.models import (
+    ColonReplacementMode,
+    FileClassificationKind,
+    MediaHistoryEventType,
+    TransferMode,
+)
 from media_harvester.core.modules.contracts import MediaModuleDescriptor
 from media_harvester.core.plugins.contracts import (
     CircuitState,
@@ -351,6 +362,25 @@ class IndexerTestResponse(BaseModel):
     capabilities: IndexerCapabilitiesResponse | None = None
 
 
+class DecisionRejectionSchema(BaseModel):
+    code: str
+    message: str
+    severity: RejectionSeverity = "permanent"
+
+
+class DecisionResultSchema(BaseModel):
+    approved: bool
+    quality_id: str
+    quality_title: str
+    is_proper: bool = False
+    is_repack: bool = False
+    matched_custom_formats: list[str] = Field(default_factory=list)
+    custom_format_score: int = 0
+    release_profile_score: int = 0
+    total_score: int = 0
+    rejections: list[DecisionRejectionSchema] = Field(default_factory=list)
+
+
 class MediaSearchRequest(BaseModel):
     mode: Literal["interactive", "automatic"] = "interactive"
     query_text: str = ""
@@ -365,6 +395,13 @@ class MediaSearchRequest(BaseModel):
     categories: list[str] = Field(default_factory=list)
     bypass_cache: bool = False
     limit: int = Field(default=100, ge=1, le=500)
+    evaluate: bool = True
+    sort_by_decision: bool = False
+    quality_profile_id: str | None = None
+    existing_quality_id: str | None = None
+    existing_custom_format_score: int | None = None
+    duration_minutes: float | None = Field(default=None, gt=0.0)
+    tags: list[str] = Field(default_factory=list)
 
 
 class IndexerSearchWarningResponse(BaseModel):
@@ -399,6 +436,7 @@ class ReleaseCandidateResponse(BaseModel):
     seed_time_minutes: int | None = None
     flags: list[str] = Field(default_factory=list)
     raw_attributes: dict[str, Any] = Field(default_factory=dict)
+    decision: DecisionResultSchema | None = None
 
 
 class MediaSearchResponse(BaseModel):
@@ -572,5 +610,301 @@ class DownloadHistoryEventResponse(BaseModel):
     event_type: DownloadHistoryEventType
     release_title: str
     protocol: DownloadProtocol
+    details: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+
+
+# --- Feature 005: Decision Engine, Quality Profiles & File Import Pipeline ---
+
+
+class DecisionEvaluateCandidateInput(BaseModel):
+    indexer_id: str = ""
+    indexer_name: str = ""
+    indexer_priority: int = Field(default=25, ge=1, le=100)
+    guid: str
+    title: str
+    protocol: DownloadProtocol
+    size_bytes: int | None = Field(default=None, ge=0)
+    published_at: datetime | None = None
+    age_hours: float | None = Field(default=None, ge=0.0)
+    download_url: str | None = None
+    magnet_uri: str | None = None
+    info_hash: str | None = None
+    categories: list[str] = Field(default_factory=list)
+    seeders: int | None = Field(default=None, ge=0)
+    leechers: int | None = Field(default=None, ge=0)
+    grabs: int | None = Field(default=None, ge=0)
+    minimum_seeders: int | None = Field(default=None, ge=0)
+    flags: list[str] = Field(default_factory=list)
+
+
+class DecisionEvaluateRequest(BaseModel):
+    candidates: list[DecisionEvaluateCandidateInput]
+    quality_profile_id: str | None = None
+    expected_title: str | None = None
+    expected_year: int | None = None
+    existing_quality_id: str | None = None
+    existing_custom_format_score: int | None = None
+    duration_minutes: float | None = Field(default=None, gt=0.0)
+    tags: list[str] = Field(default_factory=list)
+    max_usenet_age_days: int | None = Field(default=None, ge=0)
+    enforce_client_availability: bool = False
+
+
+class EvaluatedCandidateResponse(BaseModel):
+    candidate: ReleaseCandidateResponse
+    decision: DecisionResultSchema
+
+
+class DecisionEvaluateResponse(BaseModel):
+    media_type: MediaType
+    quality_profile_id: str
+    quality_profile_name: str
+    results: list[EvaluatedCandidateResponse] = Field(default_factory=list)
+    approved_count: int = Field(ge=0)
+    rejected_count: int = Field(ge=0)
+    elapsed_ms: float = Field(ge=0.0)
+
+
+class QualityDefinitionUpdateRequest(BaseModel):
+    title: str | None = None
+    sizing_mode: SizingMode | None = None
+    fallback_runtime_minutes: float | None = Field(default=None, gt=0.0)
+    min_size: float = Field(ge=0.0)
+    preferred_size: float = Field(ge=0.0)
+    max_size: float = Field(ge=0.0)
+
+
+class QualityDefinitionResponse(BaseModel):
+    definition_id: str
+    media_type: MediaType
+    quality_id: str
+    title: str
+    rank: int
+    sizing_mode: SizingMode
+    fallback_runtime_minutes: float | None = None
+    min_size: float
+    preferred_size: float
+    max_size: float
+
+
+class QualityProfileItemSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=128)
+    allowed: bool = True
+    quality_ids: list[str] = Field(min_length=1)
+
+
+class QualityProfileUpsertRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    is_default: bool = False
+    upgrade_allowed: bool = True
+    cutoff_quality_id: str = Field(min_length=1, max_length=64)
+    min_custom_format_score: int = 0
+    upgrade_until_custom_format_score: int = 0
+    min_upgrade_format_score: int = 1
+    preferred_protocol: DownloadProtocol = "usenet"
+    items: list[QualityProfileItemSchema] = Field(min_length=1)
+    format_scores: dict[str, int] = Field(default_factory=dict)
+
+
+class QualityProfileResponse(QualityProfileUpsertRequest):
+    profile_id: str
+    media_type: MediaType
+
+
+class CustomFormatConditionSchema(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    condition_type: CustomFormatConditionType
+    pattern: str = Field(min_length=1, max_length=512)
+    negate: bool = False
+    required: bool = False
+
+
+class CustomFormatUpsertRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    include_when_renaming: bool = False
+    conditions: list[CustomFormatConditionSchema] = Field(min_length=1)
+
+
+class CustomFormatResponse(CustomFormatUpsertRequest):
+    format_id: str
+    media_type: MediaType
+
+
+class PreferredTermSchema(BaseModel):
+    term: str = Field(min_length=1, max_length=256)
+    score: int
+
+
+class ReleaseProfileUpsertRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    enabled: bool = True
+    must_contain: list[str] = Field(default_factory=list)
+    must_not_contain: list[str] = Field(default_factory=list)
+    preferred: list[PreferredTermSchema] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+
+
+class ReleaseProfileResponse(ReleaseProfileUpsertRequest):
+    profile_id: str
+    media_type: MediaType
+
+
+class NamingConfigUpdateRequest(BaseModel):
+    rename_enabled: bool = True
+    replace_illegal_characters: bool = True
+    colon_replacement: ColonReplacementMode = "space_dash"
+    folder_format: str = Field(min_length=1, max_length=512)
+    file_format: str = Field(min_length=1, max_length=512)
+
+
+class NamingConfigResponse(NamingConfigUpdateRequest):
+    media_type: MediaType
+
+
+class NamingPreviewRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=512)
+    year: int | None = None
+    quality_title: str | None = None
+    edition: str | None = None
+    release_group: str | None = None
+    custom_formats: list[str] = Field(default_factory=list)
+    extension: str = ".mkv"
+    extra_tokens: dict[str, Any] = Field(default_factory=dict)
+    folder_format_override: str | None = None
+    file_format_override: str | None = None
+    colon_replacement_override: ColonReplacementMode | None = None
+
+
+class NamingPreviewResponse(BaseModel):
+    folder_name: str
+    file_name: str
+    relative_path: str
+
+
+class ImportSettingsUpdateRequest(BaseModel):
+    root_folder: str | None = None
+    use_hardlinks: bool | None = None
+    min_free_space_mb: int | None = Field(default=None, ge=0)
+    recycle_bin_path: str | None = None
+    recycle_bin_cleanup_days: int | None = Field(default=None, ge=0)
+    file_permissions: str | None = None
+    folder_permissions: str | None = None
+    allowed_extensions: list[str] | None = None
+    ignore_samples: bool | None = None
+
+
+class ImportSettingsResponse(BaseModel):
+    media_type: MediaType
+    root_folder: str
+    use_hardlinks: bool
+    min_free_space_mb: int
+    recycle_bin_path: str
+    recycle_bin_cleanup_days: int
+    file_permissions: str
+    folder_permissions: str
+    allowed_extensions: list[str]
+    ignore_samples: bool
+
+
+class ManualImportScanRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=2048)
+
+
+class ManualImportCandidateResponse(BaseModel):
+    source_path: str
+    file_name: str
+    size_bytes: int
+    classification: FileClassificationKind
+    parsed_quality_id: str
+    parsed_quality_title: str
+    suggested_title: str
+    suggested_year: int | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ManualImportExecuteItemSchema(BaseModel):
+    source_path: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    year: int | None = None
+    media_item_id: str | None = None
+    quality_id: str | None = None
+    edition: str | None = None
+    release_group: str | None = None
+    custom_formats: list[str] = Field(default_factory=list)
+    extra_tokens: dict[str, Any] = Field(default_factory=dict)
+    download_id: str | None = None
+
+
+class ManualImportExecuteRequest(BaseModel):
+    transfer_mode: Literal["auto", "hardlink", "copy", "move"] = "auto"
+    items: list[ManualImportExecuteItemSchema] = Field(min_length=1)
+
+
+class TrackedLibraryFileResponse(BaseModel):
+    file_id: str
+    media_type: MediaType
+    media_item_id: str | None = None
+    title: str
+    year: int | None = None
+    relative_path: str
+    absolute_path: str
+    quality_id: str
+    custom_formats: list[str] = Field(default_factory=list)
+    release_group: str | None = None
+    edition: str | None = None
+    release_title: str
+    size_bytes: int
+    transfer_mode: TransferMode
+    source_download_id: str | None = None
+    imported_at: datetime
+    updated_at: datetime
+
+
+class ImportResultResponse(BaseModel):
+    status: Literal["imported", "upgraded", "import_blocked", "manual_import_required"]
+    imported_files: list[TrackedLibraryFileResponse] = Field(default_factory=list)
+    recycle_bin_paths: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    history_event_ids: list[str] = Field(default_factory=list)
+
+
+class LibraryRenamePreviewRequest(BaseModel):
+    file_ids: list[str] = Field(default_factory=list)
+
+
+class LibraryRenamePreviewItemResponse(BaseModel):
+    file_id: str
+    title: str
+    current_path: str
+    target_path: str
+    will_change: bool
+
+
+class LibraryRenameExecuteRequest(BaseModel):
+    file_ids: list[str] = Field(min_length=1)
+
+
+class LibraryRenameResultResponse(BaseModel):
+    renamed_count: int = Field(ge=0)
+    skipped_count: int = Field(ge=0)
+    results: list[LibraryRenamePreviewItemResponse] = Field(default_factory=list)
+
+
+class MediaHistoryEventResponse(BaseModel):
+    event_id: str
+    media_type: MediaType
+    event_type: MediaHistoryEventType
+    media_item_id: str | None = None
+    file_id: str | None = None
+    release_title: str
+    quality_id: str | None = None
+    custom_formats: list[str] = Field(default_factory=list)
+    indexer_id: str | None = None
+    download_client_id: str | None = None
+    source_path: str | None = None
+    destination_path: str | None = None
+    transfer_mode: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

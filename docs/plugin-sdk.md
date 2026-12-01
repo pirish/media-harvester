@@ -71,6 +71,18 @@ Built-in download clients (`qbittorrent`, `sabnzbd`) and third-party community d
   - `remove_download(config, ctx, external_id: str, *, delete_files: bool = False) -> bool`
 - **Seeding-Safe Opt-In Cleanup (Principle VI)**: Media Harvester never removes completed or failed jobs from external clients unless the operator explicitly opts in (`remove_completed=True` / `remove_failed=True`). For BitTorrent clients, plugins MUST populate `DownloadQueueItem.seeding_complete = True` ONLY when the external client confirms seeding goals are satisfied (e.g., qBittorrent `pausedUP`/`stoppedUP`); core never deletes a seeding torrent early.
 
+## 2.3 Media Domain Extension Hooks (`MediaParser` & `ImportStrategy`)
+
+Dedicated media modules (`006` Movies, `007` Audiobooks, `008` TV, `009` Music, `010` Books) plug domain-specific intelligence into the shared Decision Engine and Safe File Import Pipeline by overriding two hooks on `MediaModule`:
+
+- **`get_media_parser() -> MediaParser`**:
+  - `parse_release(title, *, categories=()) -> ParsedReleaseInfo`: Deterministically parses quality tier, codec/source/resolution/edition/release-group traits, Proper/Repack flags, and domain metadata tokens.
+  - `matches_target(parsed, *, expected_title=None, expected_year=None, expected_external_ids=None) -> tuple[bool, str | None]`: Verifies whether a candidate release matches the target media item.
+- **`get_import_strategy() -> ImportStrategy`**:
+  - `classify_file(path, *, size_bytes, allowed_extensions, ignore_samples=True) -> FileClassification`: Inspects files **read-only** to classify media files vs sample clips, non-media junk, packed archives (triggering `manual_import_required`), and suspicious executables.
+  - `build_naming_tokens(*, parsed, title, year=None, custom_formats=(), extra_tokens=None) -> dict[str, Any]`: Produces the flat token dictionary consumed by `NamingTemplateEngine`.
+- **Strict File-Organization Boundary (Constitution Principle II)**: `ImportStrategy` implementations MUST remain strictly read-only on media bytes and MUST NEVER generate sidecar metadata files (`.nfo`, `metadata.opf`, `metadata.json`, artwork exports) or rewrite embedded audio/ebook tags.
+
 ## 3. Shared HTTP Client & Fault Isolation
 
 Every method receives `ctx: PluginContext` containing `ctx.http_client` (an `httpx.AsyncClient` pre-configured with operator proxy settings, TLS verification, custom `User-Agent`, timeout, and automatic HTTP `429 Retry-After` translation) and a secret-redacting `ctx.logger`.

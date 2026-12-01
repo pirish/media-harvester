@@ -2,16 +2,24 @@ import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type WorkspaceDescriptor } from "../api/client";
 import { DownloadActivityPanel } from "../components/DownloadActivityPanel";
+import { ImportPipelinePanel } from "../components/ImportPipelinePanel";
 import { InteractiveSearchPanel } from "../components/InteractiveSearchPanel";
+import { QualityProfilesPanel } from "../components/QualityProfilesPanel";
 import { SecretField } from "../components/SecretField";
 
 interface WorkspaceShellProps {
   workspace: WorkspaceDescriptor;
   tagline: string;
   hierarchyHint: string;
+  isAdmin?: boolean;
 }
 
-export function WorkspaceShell({ workspace, tagline, hierarchyHint }: WorkspaceShellProps) {
+export function WorkspaceShell({
+  workspace,
+  tagline,
+  hierarchyHint,
+  isAdmin = true,
+}: WorkspaceShellProps) {
   const queryClient = useQueryClient();
   const scope = workspace.settings_scope;
 
@@ -108,6 +116,17 @@ export function WorkspaceShell({ workspace, tagline, hierarchyHint }: WorkspaceS
       <DownloadActivityPanel
         mediaType={workspace.media_type}
         displayName={workspace.display_name}
+      />
+
+      <QualityProfilesPanel
+        mediaType={workspace.media_type}
+        displayName={workspace.display_name}
+      />
+
+      <ImportPipelinePanel
+        mediaType={workspace.media_type}
+        displayName={workspace.display_name}
+        isAdmin={isAdmin}
       />
     </section>
   );

@@ -192,6 +192,9 @@ class InstanceConfig(BaseSettings):
     download_queue_idle_poll_seconds: int = Field(default=90, ge=10)
     download_auto_fallback_search: bool = Field(default=True)
 
+    import_io_concurrency: int = Field(default=4, ge=1, le=32)
+    import_stability_check_ms: int = Field(default=50, ge=0, le=5000)
+
     @classmethod
     def settings_customise_sources(
         cls,

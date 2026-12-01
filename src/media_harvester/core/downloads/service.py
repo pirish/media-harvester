@@ -1062,7 +1062,8 @@ class DownloadOrchestrationService:
                 ).scalar_one_or_none()
             last_mono = self._last_poll_mono.get(media_type, 0.0)
             elapsed = time.monotonic() - last_mono
-            if has_active is None and last_mono > 0.0 and elapsed < self._config.download_queue_idle_poll_seconds:
+            idle_sec = self._config.download_queue_idle_poll_seconds
+            if has_active is None and last_mono > 0.0 and elapsed < idle_sec:
                 return result
 
         self._last_poll_mono[media_type] = time.monotonic()
@@ -1138,7 +1139,22 @@ class DownloadOrchestrationService:
             remove_data = bool(getattr(resolved.validated_config, "remove_data", True))
 
             # Merge queue + history items (queue takes precedence if still active)
-            merged: list[tuple[str, str, DownloadProtocol, str, float, int | None, int | None, int | None, str | None, bool, str | None, list[str]]] = []
+            merged: list[
+                tuple[
+                    str,
+                    str,
+                    DownloadProtocol,
+                    str,
+                    float,
+                    int | None,
+                    int | None,
+                    int | None,
+                    str | None,
+                    bool,
+                    str | None,
+                    list[str],
+                ]
+            ] = []
             seen_ext: set[str] = set()
             for q in queue_items:
                 if q.category and q.category.strip().lower() != category.strip().lower():

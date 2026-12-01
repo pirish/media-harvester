@@ -23,7 +23,9 @@ from media_harvester.core.crypto import SecretCipher
 from media_harvester.core.db.base import utcnow
 from media_harvester.core.db.engine import DatabaseManager
 from media_harvester.core.db.migrate import check_and_migrate
+from media_harvester.core.decisions.service import DecisionProfileService
 from media_harvester.core.downloads.health import DownloadPathsHealthCheck
+from media_harvester.core.downloads.models import TrackedDownloadDTO
 from media_harvester.core.downloads.service import DownloadOrchestrationService
 from media_harvester.core.events import EventBus
 from media_harvester.core.health.service import (
@@ -33,6 +35,8 @@ from media_harvester.core.health.service import (
     HealthService,
     TaskQueueReadinessCheck,
 )
+from media_harvester.core.importing.health import ImportPipelineHealthCheck
+from media_harvester.core.importing.service import ImportPipelineService
 from media_harvester.core.indexers.quotas import IndexerQuotaService
 from media_harvester.core.indexers.rss import IndexerRssSyncService
 from media_harvester.core.indexers.service import IndexerOrchestrationService
@@ -180,6 +184,43 @@ def create_app(
         indexer_service=indexer_service,
         event_bus=event_bus,
     )
+    domain_parsers = {
+        m.descriptor.media_type: m.get_media_parser() for m in module_registry.all_modules()
+    }
+    domain_strategies = {
+        m.descriptor.media_type: m.get_import_strategy() for m in module_registry.all_modules()
+    }
+    decision_service = DecisionProfileService(
+        db=db,
+        download_service=download_service,
+        parsers=domain_parsers,
+    )
+    import_service = ImportPipelineService(
+        config=config,
+        db=db,
+        event_bus=event_bus,
+        download_service=download_service,
+        parsers=domain_parsers,
+        strategies=domain_strategies,
+    )
+
+    async def _on_download_completed(tracked: TrackedDownloadDTO) -> None:
+        await import_service.handle_completed_download(tracked)
+
+    async def _on_download_failed(mt: MediaType, failed: TrackedDownloadDTO) -> None:
+        await import_service.handle_failed_download_event(
+            {
+                "media_type": mt,
+                "release_title": failed.release_title,
+                "media_item_id": failed.media_item_id,
+                "indexer_id": failed.indexer_id,
+                "client_instance_id": failed.client_instance_id,
+                "failure_reason": failed.failure_reason,
+            }
+        )
+
+    download_service.register_completion_listener(_on_download_completed)
+    download_service.register_fallback_search_listener(_on_download_failed)
 
     health_service = HealthService(
         db=db,
@@ -192,6 +233,7 @@ def create_app(
             PluginDiscoveryHealthCheck(resolved_plugin_registry),
             PluginInstancesHealthCheck(db=db, service=plugin_service),
             DownloadPathsHealthCheck(db=db),
+            ImportPipelineHealthCheck(db=db),
         ],
     )
     for module in module_registry.all_modules():
@@ -211,6 +253,11 @@ def create_app(
             await plugin_service.verify_encrypted_plugin_settings_readable(session)
             initial_api_key = await auth_service.ensure_bootstrap_credentials(session)
             app.state.initial_api_key_generated = initial_api_key is not None
+            # Seed starter Quality Definitions, Profiles, Naming & Import Settings ONLY for enabled
+            for module in module_registry.all_modules():
+                mt = module.descriptor.media_type
+                await decision_service.seed_defaults_for_media_type(session, mt)
+                await import_service.seed_defaults_for_media_type(session, mt)
 
         # Register core scheduled tasks
         async def _run_health_task() -> None:
@@ -292,6 +339,26 @@ def create_app(
                 )
             )
 
+            # Register per-enabled-media opt-in recycle bin cleanup (no-op when cleanup_days=0)
+            def _make_recycle_handler(mt: MediaType) -> Callable[[], Awaitable[None]]:
+                async def _run_recycle_cleanup() -> None:
+                    await import_service.cleanup_recycle_bin(mt)
+
+                return _run_recycle_cleanup
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key=f"{domain_media}.recycle_bin_cleanup",
+                    display_name=f"{module.descriptor.display_name} Recycle Bin Cleanup",
+                    handler=_make_recycle_handler(domain_media),
+                    media_type=domain_media,
+                    interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -352,6 +419,8 @@ def create_app(
     app.state.indexer_service = indexer_service
     app.state.indexer_rss_service = indexer_rss_service
     app.state.download_service = download_service
+    app.state.decision_service = decision_service
+    app.state.import_service = import_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 

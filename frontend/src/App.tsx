@@ -42,6 +42,8 @@ function ActiveAppRoutes({ bootstrap }: { bootstrap: BootstrapResponse }) {
     bootstrap.workspaces.find((ws) => location.pathname.startsWith(ws.workspace_path)) ??
     (bootstrap.instance_mode === "single" ? bootstrap.workspaces[0] ?? null : null);
 
+  const isAdmin = !bootstrap.rbac_enabled || bootstrap.principal.role === "admin";
+
   return (
     <Routes>
       <Route
@@ -86,7 +88,7 @@ function ActiveAppRoutes({ bootstrap }: { bootstrap: BootstrapResponse }) {
             <ProtectedRoute bootstrap={bootstrap} requireWorkspace>
               <ShellLayout bootstrap={bootstrap} activeWorkspace={workspace}>
                 <Suspense fallback={<p>Loading {workspace.display_name} workspace...</p>}>
-                  <Component workspace={workspace} />
+                  <Component workspace={workspace} isAdmin={isAdmin} />
                 </Suspense>
               </ShellLayout>
             </ProtectedRoute>

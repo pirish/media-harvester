@@ -63,7 +63,13 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
   });
 
   const grabMutation = useMutation({
-    mutationFn: (candidate: ReleaseCandidate) =>
+    mutationFn: ({
+      candidate,
+      force,
+    }: {
+      candidate: ReleaseCandidate;
+      force: boolean;
+    }) =>
       apiClient.grabMediaRelease(mediaType, {
         indexer_id: candidate.indexer_id,
         guid: candidate.guid,
@@ -76,8 +82,9 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
         seed_ratio: candidate.seed_ratio,
         seed_time_minutes: candidate.seed_time_minutes,
         is_interactive: true,
+        force_bypass_blocklist: force,
       }),
-    onMutate: (candidate) => {
+    onMutate: ({ candidate }) => {
       setGrabbingKey(`${candidate.indexer_id}-${candidate.guid}`);
       setGrabBanner(null);
       setErrorMsg(null);
@@ -89,6 +96,7 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
       );
       void queryClient.invalidateQueries({ queryKey: ["queue", mediaType] });
       void queryClient.invalidateQueries({ queryKey: ["downloadHistory", mediaType] });
+      void queryClient.invalidateQueries({ queryKey: ["mediaHistory", mediaType] });
     },
     onError: (err: unknown) => {
       setGrabbingKey(null);
@@ -305,6 +313,7 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
                   <th>Size</th>
                   <th>Age</th>
                   <th>Swarm / Grabs</th>
+                  <th>Decision / Score</th>
                   <th>Flags</th>
                   <th>Action</th>
                 </tr>
@@ -313,6 +322,8 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
                 {result.candidates.map((cand) => {
                   const rowKey = `${cand.indexer_id}-${cand.guid}`;
                   const isGrabbing = grabMutation.isPending && grabbingKey === rowKey;
+                  const decision = cand.decision ?? null;
+                  const isRejected = decision !== null && !decision.approved;
                   return (
                     <tr key={rowKey}>
                       <td>
@@ -328,6 +339,41 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
                         {cand.protocol === "torrent"
                           ? `${cand.seeders ?? 0}S / ${cand.leechers ?? 0}L`
                           : `${cand.grabs ?? 0} grabs`}
+                      </td>
+                      <td>
+                        {decision ? (
+                          <div data-testid={`decision-${rowKey}`}>
+                            <span
+                              className={`badge ${decision.approved ? "badge-ok" : "badge-error"}`}
+                              style={{ marginRight: "0.25rem" }}
+                            >
+                              {decision.approved ? "Approved" : "Rejected"}
+                            </span>
+                            <small>
+                              {decision.quality_title} · Score {decision.total_score}
+                            </small>
+                            {decision.matched_custom_formats.length > 0 ? (
+                              <div style={{ fontSize: "0.78rem" }}>
+                                CF: {decision.matched_custom_formats.join(", ")}
+                              </div>
+                            ) : null}
+                            {decision.rejections.length > 0 ? (
+                              <ul
+                                style={{
+                                  margin: "0.2rem 0 0",
+                                  paddingLeft: "1rem",
+                                  fontSize: "0.78rem",
+                                }}
+                              >
+                                {decision.rejections.map((rej, idx) => (
+                                  <li key={`${rej.code}-${idx}`}>{rej.message}</li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td>
                         {cand.flags.length > 0
@@ -349,9 +395,13 @@ export function InteractiveSearchPanel({ mediaType, displayName }: InteractiveSe
                           type="button"
                           className="btn btn-secondary"
                           disabled={grabMutation.isPending}
-                          onClick={() => grabMutation.mutate(cand)}
+                          onClick={() => grabMutation.mutate({ candidate: cand, force: isRejected })}
                         >
-                          {isGrabbing ? "Grabbing..." : "Grab"}
+                          {isGrabbing
+                            ? "Grabbing..."
+                            : isRejected
+                              ? "Force Manual Grab"
+                              : "Grab"}
                         </button>
                       </td>
                     </tr>
