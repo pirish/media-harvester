@@ -1,0 +1,364 @@
+# Default values for media-harvester.
+# Every Media Harvester option can be configured via this values file OR via a
+# user-provided ConfigMap (`configMap.existingConfigMap` / `configMap.existingEnvConfigMap`)
+# and/or user-provided Secret (`secret.existingSecret`).
+
+# -- Number of replicas for the main (`all` or `web`) Deployment.
+# Keep at 1 when using SQLite; increase with PostgreSQL and/or split web+worker mode.
+replicaCount: 1
+
+# -- Deployment rollout strategy.
+# Defaults to `Recreate` when using SQLite (to avoid RWO PVC multi-attach locks) or
+# `RollingUpdate` when `database.external` / PostgreSQL is enabled (can be explicitly overridden).
+strategy: {}
+#   type: Recreate
+
+image:
+  repository: ghcr.io/media-harvester/media-harvester
+  pullPolicy: IfNotPresent
+  # -- Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# -- Optional override of container command/args (defaults to Dockerfile ENTRYPOINT/CMD).
+command: []
+args: []
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# -- Pod security context (matches non-root `harvester` user in Dockerfile).
+podSecurityContext:
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# ------------------------------------------------------------------------------
+# Configuration Source: Chart-Managed ConfigMap OR User-Provided ConfigMap
+# ------------------------------------------------------------------------------
+configMap:
+  # -- Create a chart-managed ConfigMap from `.Values.config` (mounted as config.yaml).
+  # Set to `false` when supplying all configuration via `existingConfigMap` or `existingEnvConfigMap`.
+  create: true
+  # -- Optional name of a user-provided ConfigMap containing a YAML or TOML config file.
+  # Mounted at `mountPath` and passed via `HARVESTER_CONFIG_FILE`.
+  existingConfigMap: ""
+  # -- Key inside `existingConfigMap` containing the YAML/TOML config file.
+  existingConfigMapKey: "config.yaml"
+  # -- Optional name of a user-provided ConfigMap containing `HARVESTER_*` key/value pairs,
+  # injected via `envFrom`. Can be used alone (`create: false`) or alongside a mounted config file.
+  existingEnvConfigMap: ""
+  # -- Container mount path for the config file.
+  mountPath: "/etc/media-harvester"
+
+# ------------------------------------------------------------------------------
+# Media Harvester Application Configuration (rendered to config.yaml when configMap.create=true)
+# All fields map 1-to-1 to `media_harvester.core.config.InstanceConfig`.
+# Precedence in Media Harvester: CLI > Environment > Config File > Defaults.
+# ------------------------------------------------------------------------------
+config:
+  instanceId: "default"
+  instanceName: "Media Harvester"
+  # -- Composable media domains to enable: movies, audiobooks, tv, music, books
+  enabledMediaTypes:
+    - movies
+    - audiobooks
+  # -- Runtime role for the primary Deployment: `all`, `web`, or `worker`
+  # When `worker.enabled=true`, set this to `web` (or leave `all` — chart automatically sets `web` if `worker.enabled=true` and `processRole=="all"` unless `worker.keepPrimaryAll=true`).
+  processRole: "all"
+
+  host: "0.0.0.0"
+  port: 8989
+  # -- Optional reverse-proxy subpath (e.g., `/harvester`)
+  baseUrl: ""
+
+  dataDir: "/data"
+  # -- Optional PostgreSQL schema isolation (ignored on SQLite)
+  dbSchema: ""
+  dbAutoMigrate: true
+
+  taskQueue:
+    backend: "database"
+    leaseSeconds: 60
+    heartbeatSeconds: 15
+    defaultMaxAttempts: 3
+    pollIntervalSeconds: 0.5
+    runRetentionDays: 30
+
+  auth:
+    # -- Authentication mode: forms, basic, external, none, oidc
+    mode: "forms"
+    rbacEnabled: false
+    sessionTtlHours: 168
+    cookieSecure: false
+    externalHeader: "Remote-User"
+    externalGroupsHeader: ""
+    oidc:
+      issuerUrl: ""
+      clientId: ""
+      groupClaim: "groups"
+      allowLocalAdminFallback: true
+      # -- Map OIDC group names -> { role: admin|curator|readonly, allowed_media_types: [...] }
+      roleMappings: {}
+      #   media-admins:
+      #     role: admin
+      #   music-curators:
+      #     role: curator
+      #     allowed_media_types:
+      #       - music
+
+  logging:
+    # -- `json` recommended for Kubernetes log aggregators; `console` for local dev
+    format: "json"
+    level: "INFO"
+    maxBytes: 10485760
+    backupCount: 5
+
+  healthCheckIntervalSeconds: 300
+  frontendDistDir: ""
+
+  plugins:
+    dir: ""
+    localEnabled: true
+    defaultTimeoutSeconds: 30.0
+    circuitFailureThreshold: 5
+    circuitBaseCooldownSeconds: 30
+    circuitMaxCooldownSeconds: 900
+    httpVerifyTls: true
+    httpUserAgent: "MediaHarvester/0.1.0"
+
+  indexers:
+    maxDescriptorBytes: 10485760
+    searchCacheTtlSeconds: 300
+    searchCacheMaxEntries: 256
+    maxConcurrency: 10
+    rssSyncIntervalSeconds: 900
+    rssMaxPages: 5
+
+  downloads:
+    queueActivePollSeconds: 30
+    queueIdlePollSeconds: 90
+    autoFallbackSearch: true
+
+  importing:
+    ioConcurrency: 4
+    stabilityCheckMs: 50
+
+  # -- Arbitrary additional keys merged verbatim into config.yaml (forward-compatible for future options)
+  extraConfig: {}
+
+# ------------------------------------------------------------------------------
+# Secrets (Chart-Managed Secret OR User-Provided Secret via External Secrets / Sealed Secrets)
+# ------------------------------------------------------------------------------
+secret:
+  # -- Create a Kubernetes Secret when any sensitive value below is non-empty.
+  create: true
+  # -- Name of an existing user-provided Secret injected via `envFrom` (expects `HARVESTER_*` keys:
+  # HARVESTER_DATABASE_URL, HARVESTER_SECRET_KEY, HARVESTER_ADMIN_USERNAME, HARVESTER_ADMIN_PASSWORD,
+  # HARVESTER_AUTH_OIDC_CLIENT_SECRET, HARVESTER_PLUGIN_HTTP_PROXY_URL).
+  existingSecret: ""
+  # -- Sensitive configuration values (ignored if `create: false` or `existingSecret` is set)
+  databaseUrl: ""
+  secretKey: ""
+  adminUsername: ""
+  adminPassword: ""
+  authOidcClientSecret: ""
+  pluginHttpProxyUrl: ""
+  # -- Additional secret environment variables (`KEY: value`) added to the chart-managed Secret
+  extraSecretEnv: {}
+
+# -- Extra environment variables injected directly into containers (highest precedence over config.yaml)
+extraEnv: []
+# - name: HARVESTER_LOG_LEVEL
+#   value: DEBUG
+
+# -- Extra envFrom sources (additional user ConfigMaps or Secrets)
+extraEnvFrom: []
+# - configMapRef:
+#     name: shared-harvester-config
+# - secretRef:
+#     name: shared-harvester-secrets
+
+# ------------------------------------------------------------------------------
+# Persistence & Media Volumes
+# ------------------------------------------------------------------------------
+persistence:
+  # -- Application data volume (`/data`: SQLite DB, cached artwork, logs, local plugins)
+  data:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    annotations: {}
+    subPath: ""
+
+  # -- Optional dedicated volume for drop-in local plugins (mounted at `config.plugins.dir` or `/data/plugins`)
+  plugins:
+    enabled: false
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    mountPath: "/data/plugins"
+    annotations: {}
+    subPath: ""
+
+  # -- Named media & download volumes (crucial for hardlink-safe single-filesystem mounts, e.g. `/media`).
+  # Each entry creates a PVC (unless `existingClaim` is set) and mounts it into both web and worker pods.
+  mediaVolumes: {}
+  #   media:
+  #     enabled: true
+  #     existingClaim: "shared-media-pvc"
+  #     mountPath: "/media"
+  #     readOnly: false
+  #     subPath: ""
+  #   downloads:
+  #     enabled: true
+  #     storageClass: "nfs-client"
+  #     accessModes:
+  #       - ReadWriteMany
+  #     size: 500Gi
+  #     mountPath: "/downloads"
+
+extraVolumes: []
+extraVolumeMounts: []
+
+# ------------------------------------------------------------------------------
+# Optional Split-Role Worker Deployment (PostgreSQL / External Broker Scale-Out)
+# ------------------------------------------------------------------------------
+worker:
+  enabled: false
+  # -- When `worker.enabled=true` and `config.processRole=="all"`, the primary Deployment
+  # automatically runs as `web` unless `keepPrimaryAll: true`.
+  keepPrimaryAll: false
+  replicaCount: 1
+  strategy:
+    type: RollingUpdate
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+  podLabels: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 80
+    targetMemoryUtilizationPercentage: null
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+    maxUnavailable: null
+
+# ------------------------------------------------------------------------------
+# Optional Pre-Install / Pre-Upgrade Database Migration Hook Job
+# ------------------------------------------------------------------------------
+migrationJob:
+  enabled: false
+  annotations: {}
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  resources: {}
+
+# ------------------------------------------------------------------------------
+# Networking: Service, Ingress, NetworkPolicy
+# ------------------------------------------------------------------------------
+service:
+  type: ClusterIP
+  port: 8989
+  annotations: {}
+  # nodePort: 30989
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: harvester.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: harvester-tls
+  #    hosts:
+  #      - harvester.local
+
+networkPolicy:
+  enabled: false
+  # -- Optional ingress peer rules (empty = allow all ingress to container port)
+  ingressFrom: []
+  # -- Optional extra egress rules (DNS UDP/TCP 53 always allowed when enabled)
+  egress: []
+  allowAllEgress: true
+
+# ------------------------------------------------------------------------------
+# Probes, Resources, Autoscaling, PDB & Scheduling
+# ------------------------------------------------------------------------------
+probes:
+  startup:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 24
+  liveness:
+    enabled: true
+    initialDelaySeconds: 15
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+resources: {}
+#   requests:
+#     cpu: 100m
+#     memory: 256Mi
+#   limits:
+#     cpu: 1000m
+#     memory: 1Gi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: null
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  maxUnavailable: null
+
+initContainers: []
+extraContainers: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

@@ -1,0 +1,91 @@
+{{- if and .Values.configMap.create (not .Values.configMap.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "media-harvester.fullname" . }}-config
+  labels:
+    {{- include "media-harvester.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    instance_id: {{ .Values.config.instanceId | quote }}
+    instance_name: {{ .Values.config.instanceName | quote }}
+    enabled_media_types:
+      {{- range .Values.config.enabledMediaTypes }}
+      - {{ . | quote }}
+      {{- end }}
+    process_role: {{ include "media-harvester.primaryProcessRole" . | quote }}
+    host: {{ .Values.config.host | quote }}
+    port: {{ .Values.config.port }}
+    base_url: {{ .Values.config.baseUrl | quote }}
+    data_dir: {{ .Values.config.dataDir | quote }}
+    {{- if .Values.config.dbSchema }}
+    db_schema: {{ .Values.config.dbSchema | quote }}
+    {{- end }}
+    db_auto_migrate: {{ .Values.config.dbAutoMigrate }}
+
+    task_queue_backend: {{ .Values.config.taskQueue.backend | quote }}
+    task_lease_seconds: {{ .Values.config.taskQueue.leaseSeconds }}
+    task_heartbeat_seconds: {{ .Values.config.taskQueue.heartbeatSeconds }}
+    task_default_max_attempts: {{ .Values.config.taskQueue.defaultMaxAttempts }}
+    task_poll_interval_seconds: {{ .Values.config.taskQueue.pollIntervalSeconds }}
+    task_run_retention_days: {{ .Values.config.taskQueue.runRetentionDays }}
+
+    auth_mode: {{ .Values.config.auth.mode | quote }}
+    auth_rbac_enabled: {{ .Values.config.auth.rbacEnabled }}
+    auth_session_ttl_hours: {{ .Values.config.auth.sessionTtlHours }}
+    auth_cookie_secure: {{ .Values.config.auth.cookieSecure }}
+    auth_external_header: {{ .Values.config.auth.externalHeader | quote }}
+    {{- if .Values.config.auth.externalGroupsHeader }}
+    auth_external_groups_header: {{ .Values.config.auth.externalGroupsHeader | quote }}
+    {{- end }}
+    {{- if .Values.config.auth.oidc.issuerUrl }}
+    auth_oidc_issuer_url: {{ .Values.config.auth.oidc.issuerUrl | quote }}
+    {{- end }}
+    {{- if .Values.config.auth.oidc.clientId }}
+    auth_oidc_client_id: {{ .Values.config.auth.oidc.clientId | quote }}
+    {{- end }}
+    auth_oidc_group_claim: {{ .Values.config.auth.oidc.groupClaim | quote }}
+    auth_oidc_allow_local_admin_fallback: {{ .Values.config.auth.oidc.allowLocalAdminFallback }}
+    {{- if .Values.config.auth.oidc.roleMappings }}
+    auth_oidc_role_mappings:
+      {{- toYaml .Values.config.auth.oidc.roleMappings | nindent 6 }}
+    {{- end }}
+
+    log_format: {{ .Values.config.logging.format | quote }}
+    log_level: {{ .Values.config.logging.level | quote }}
+    log_max_bytes: {{ .Values.config.logging.maxBytes }}
+    log_backup_count: {{ .Values.config.logging.backupCount }}
+
+    health_check_interval_seconds: {{ .Values.config.healthCheckIntervalSeconds }}
+    {{- if .Values.config.frontendDistDir }}
+    frontend_dist_dir: {{ .Values.config.frontendDistDir | quote }}
+    {{- end }}
+
+    {{- if .Values.config.plugins.dir }}
+    plugins_dir: {{ .Values.config.plugins.dir | quote }}
+    {{- end }}
+    plugins_local_enabled: {{ .Values.config.plugins.localEnabled }}
+    plugin_default_timeout_seconds: {{ .Values.config.plugins.defaultTimeoutSeconds }}
+    plugin_circuit_failure_threshold: {{ .Values.config.plugins.circuitFailureThreshold }}
+    plugin_circuit_base_cooldown_seconds: {{ .Values.config.plugins.circuitBaseCooldownSeconds }}
+    plugin_circuit_max_cooldown_seconds: {{ .Values.config.plugins.circuitMaxCooldownSeconds }}
+    plugin_http_verify_tls: {{ .Values.config.plugins.httpVerifyTls }}
+    plugin_http_user_agent: {{ .Values.config.plugins.httpUserAgent | quote }}
+
+    indexer_max_descriptor_bytes: {{ .Values.config.indexers.maxDescriptorBytes }}
+    indexer_search_cache_ttl_seconds: {{ .Values.config.indexers.searchCacheTtlSeconds }}
+    indexer_search_cache_max_entries: {{ .Values.config.indexers.searchCacheMaxEntries }}
+    indexer_max_concurrency: {{ .Values.config.indexers.maxConcurrency }}
+    indexer_rss_sync_interval_seconds: {{ .Values.config.indexers.rssSyncIntervalSeconds }}
+    indexer_rss_max_pages: {{ .Values.config.indexers.rssMaxPages }}
+
+    download_queue_active_poll_seconds: {{ .Values.config.downloads.queueActivePollSeconds }}
+    download_queue_idle_poll_seconds: {{ .Values.config.downloads.queueIdlePollSeconds }}
+    download_auto_fallback_search: {{ .Values.config.downloads.autoFallbackSearch }}
+
+    import_io_concurrency: {{ .Values.config.importing.ioConcurrency }}
+    import_stability_check_ms: {{ .Values.config.importing.stabilityCheckMs }}
+    {{- with .Values.config.extraConfig }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

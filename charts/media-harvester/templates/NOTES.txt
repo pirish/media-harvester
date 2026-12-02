@@ -1,0 +1,34 @@
+Media Harvester has been deployed!
+
+  Release:       {{ .Release.Name }}
+  Namespace:     {{ .Release.Namespace }}
+  Primary Role:  {{ include "media-harvester.primaryProcessRole" . }}
+  Worker Split:  {{ ternary "enabled" "disabled" .Values.worker.enabled }}
+  Media Domains: {{ join ", " .Values.config.enabledMediaTypes }}
+{{- if .Values.configMap.existingConfigMap }}
+  Config Source: User ConfigMap ({{ .Values.configMap.existingConfigMap }} -> {{ include "media-harvester.mountedConfigMapKey" . }})
+{{- else if .Values.configMap.create }}
+  Config Source: Chart-managed ConfigMap ({{ include "media-harvester.fullname" . }}-config)
+{{- end }}
+{{- if .Values.configMap.existingEnvConfigMap }}
+  Env ConfigMap: {{ .Values.configMap.existingEnvConfigMap }}
+{{- end }}
+
+Access Media Harvester:
+{{- if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else if contains "NodePort" .Values.service.type }}
+  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "media-harvester.fullname" . }})
+  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+  echo http://$NODE_IP:$NODE_PORT{{ .Values.config.baseUrl }}
+{{- else if contains "LoadBalancer" .Values.service.type }}
+  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "media-harvester.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
+  echo http://$SERVICE_IP:{{ .Values.service.port }}{{ .Values.config.baseUrl }}
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "media-harvester.fullname" . }} 8989:{{ .Values.service.port }}
+  Visit: http://127.0.0.1:8989{{ .Values.config.baseUrl }}
+{{- end }}

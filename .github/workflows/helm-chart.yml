@@ -1,0 +1,187 @@
+name: Helm Chart
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+      - "chart-v*"
+  pull_request:
+    paths:
+      - "charts/**"
+      - ".github/workflows/helm-chart.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_chart:
+        description: "Publish packaged Helm chart to GHCR OCI registry"
+        type: boolean
+        default: false
+      chart_version:
+        description: "Optional Chart version override (defaults to Chart.yaml)"
+        type: string
+        default: ""
+
+concurrency:
+  group: helm-chart-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CHART_PATH: charts/media-harvester
+  REGISTRY: ghcr.io
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-validate:
+    name: Lint & Render Matrix Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.4"
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      - name: Helm strict lint
+        run: helm lint --strict "${{ env.CHART_PATH }}"
+
+      - name: Render & schema-validate Kubernetes manifests across topologies
+        run: |
+          set -euo pipefail
+
+          echo "=== Topology 1: Default single-instance SQLite ==="
+          helm template mh-default "${{ env.CHART_PATH }}" \
+            | kubeconform -strict -summary
+
+          echo "=== Topology 2: Dedicated Music-only instance ==="
+          helm template mh-music "${{ env.CHART_PATH }}" \
+            --set 'config.enabledMediaTypes={music}' \
+            --set config.instanceId=music-prod \
+            --set config.instanceName="Music Harvester" \
+            --set ingress.enabled=true \
+            | kubeconform -strict -summary
+
+          echo "=== Topology 3: Combined 4-domain split web+worker PostgreSQL + HPA + PDB + NetworkPolicy + Migration Job ==="
+          helm template mh-fleet "${{ env.CHART_PATH }}" \
+            --set 'config.enabledMediaTypes={movies,audiobooks,tv,music}' \
+            --set config.dbSchema=harvester_prod \
+            --set config.dbAutoMigrate=false \
+            --set secret.existingSecret=harvester-db-secret \
+            --set replicaCount=2 \
+            --set worker.enabled=true \
+            --set worker.replicaCount=2 \
+            --set worker.autoscaling.enabled=true \
+            --set worker.podDisruptionBudget.enabled=true \
+            --set autoscaling.enabled=true \
+            --set podDisruptionBudget.enabled=true \
+            --set networkPolicy.enabled=true \
+            --set migrationJob.enabled=true \
+            --set ingress.enabled=true \
+            | kubeconform -strict -summary
+
+          echo "=== Topology 4: User-provided mounted YAML ConfigMap + Existing Secret ==="
+          helm template mh-user-cm "${{ env.CHART_PATH }}" \
+            --set configMap.create=false \
+            --set configMap.existingConfigMap=user-harvester-config \
+            --set configMap.existingConfigMapKey=config.yaml \
+            --set secret.create=false \
+            --set secret.existingSecret=user-harvester-secrets \
+            | kubeconform -strict -summary
+
+          echo "=== Topology 5: User-provided HARVESTER_* Env ConfigMap ==="
+          helm template mh-user-env "${{ env.CHART_PATH }}" \
+            --set configMap.create=false \
+            --set configMap.existingEnvConfigMap=user-harvester-env \
+            --set persistence.mediaVolumes.media.existingClaim=shared-media-pvc \
+            --set persistence.mediaVolumes.media.mountPath=/media \
+            | kubeconform -strict -summary
+
+  package-and-publish:
+    name: Package & Publish Helm Chart (GHCR OCI)
+    needs: lint-and-validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.4"
+
+      - name: Resolve chart version & package
+        id: pkg
+        shell: bash
+        run: |
+          mkdir -p dist-charts
+          VERSION_ARGS=()
+          if [ -n "${{ inputs.chart_version }}" ]; then
+            VERSION_ARGS+=(--version "${{ inputs.chart_version }}")
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            VERSION_ARGS+=(--version "$VER" --app-version "$VER")
+          elif [[ "${GITHUB_REF}" == refs/tags/chart-v* ]]; then
+            VER="${GITHUB_REF_NAME#chart-v}"
+            VERSION_ARGS+=(--version "$VER")
+          fi
+          helm package "${{ env.CHART_PATH }}" "${VERSION_ARGS[@]}" --destination dist-charts
+          CHART_TGZ="$(ls dist-charts/media-harvester-*.tgz)"
+          (cd dist-charts && sha256sum "$(basename "$CHART_TGZ")" > "$(basename "$CHART_TGZ").sha256")
+          echo "chart_tgz=$CHART_TGZ" >> "$GITHUB_OUTPUT"
+          ls -lh dist-charts/
+
+      - name: Upload packaged Helm chart artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: helm-chart-package
+          path: dist-charts/
+          retention-days: 14
+
+      - name: Determine whether to publish chart to GHCR OCI
+        id: publish_policy
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.action }}" = "published" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${GITHUB_REF}" == refs/tags/chart-v* ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish_chart }}" = "true" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR OCI Registry
+        if: steps.publish_policy.outputs.publish == 'true'
+        env:
+          HELM_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$HELM_REGISTRY_TOKEN" | helm registry login "${{ env.REGISTRY }}" \
+            --username "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Push Helm Chart to GHCR OCI
+        if: steps.publish_policy.outputs.publish == 'true'
+        run: |
+          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          helm push "${{ steps.pkg.outputs.chart_tgz }}" "oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts"
+
+      - name: Attach Helm chart package to GitHub Release
+        if: github.event_name == 'release' && github.event.action == 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" dist-charts/*.tgz dist-charts/*.sha256 --clobber

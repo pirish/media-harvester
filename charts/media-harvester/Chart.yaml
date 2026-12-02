@@ -1,0 +1,21 @@
+apiVersion: v2
+name: media-harvester
+description: Composable, multi-domain media automation platform (Movies, Audiobooks, TV Series, Music, Books) for Kubernetes.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - media-harvester
+  - media-automation
+  - movies
+  - tv
+  - music
+  - audiobooks
+  - books
+home: https://github.com/media-harvester/media-harvester
+sources:
+  - https://github.com/media-harvester/media-harvester
+maintainers:
+  - name: Media Harvester Maintainers
+annotations:
+  artifacthub.io/license: MIT

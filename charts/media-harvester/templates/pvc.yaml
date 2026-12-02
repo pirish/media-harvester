@@ -1,0 +1,76 @@
+{{- if and .Values.persistence.data.enabled (not .Values.persistence.data.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "media-harvester.fullname" . }}-data
+  labels:
+    {{- include "media-harvester.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage-data
+  {{- with .Values.persistence.data.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- range .Values.persistence.data.accessModes }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- if .Values.persistence.data.storageClass }}
+  storageClassName: {{ .Values.persistence.data.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.data.size | quote }}
+{{- end }}
+{{- if and .Values.persistence.plugins.enabled (not .Values.persistence.plugins.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "media-harvester.fullname" . }}-plugins
+  labels:
+    {{- include "media-harvester.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage-plugins
+  {{- with .Values.persistence.plugins.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- range .Values.persistence.plugins.accessModes }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- if .Values.persistence.plugins.storageClass }}
+  storageClassName: {{ .Values.persistence.plugins.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.plugins.size | quote }}
+{{- end }}
+{{- range $name, $vol := .Values.persistence.mediaVolumes }}
+{{- if and (ne $vol.enabled false) (not $vol.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "media-harvester.fullname" $ }}-media-{{ $name }}
+  labels:
+    {{- include "media-harvester.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: storage-media
+  {{- with $vol.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- range (default (list "ReadWriteOnce") $vol.accessModes) }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- if $vol.storageClass }}
+  storageClassName: {{ $vol.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ default "100Gi" $vol.size | quote }}
+{{- end }}
+{{- end }}
