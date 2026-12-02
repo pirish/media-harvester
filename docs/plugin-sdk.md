@@ -83,6 +83,14 @@ Dedicated media modules (`006` Movies, `007` Audiobooks, `008` TV, `009` Music, 
   - `build_naming_tokens(*, parsed, title, year=None, custom_formats=(), extra_tokens=None) -> dict[str, Any]`: Produces the flat token dictionary consumed by `NamingTemplateEngine`.
 - **Strict File-Organization Boundary (Constitution Principle II)**: `ImportStrategy` implementations MUST remain strictly read-only on media bytes and MUST NEVER generate sidecar metadata files (`.nfo`, `metadata.opf`, `metadata.json`, artwork exports) or rewrite embedded audio/ebook tags.
 
+### 2.4 Built-In Metadata Providers & Domain Import Pipeline Hooks (`006`+)
+
+- **Conditional Built-In Domain Plugins**: Domain-specific built-in plugins (such as `core.metadata.tmdb` — `TmdbMetadataProviderPlugin` in `media_harvester.media.movies.tmdb`) are exposed via `MediaModule.get_builtin_plugins()` ONLY when their owning media domain is enabled in `HARVESTER_ENABLED_MEDIA_TYPES` (Constitution Principle III). They dogfood the public `MetadataProviderPlugin` contract with `SecretStr` masked credentials and `PluginExecutionGuard` fault isolation.
+- **Import Pipeline Domain Hooks (`ImportPipelineService`)**:
+  - `register_import_context_resolver(media_type, resolver)`: Resolves per-item multi-root-folder destinations, canonical title/year/IDs, read-only probed technical tokens (e.g., `ffprobe` MediaInfo), and optional companion files (`CompanionFileSpec`, such as `.srt`/`.ass` subtitles) prior to transfer through `SafeFileTransferEngine`.
+  - `register_post_import_listener(media_type, listener)`: Updates domain file tables and entity statuses (`downloaded` / `upgraded`) after `TrackedLibraryFile` and `MediaHistoryEvent` commit.
+  - `register_post_rename_listener(media_type, listener)`: Keeps domain file tables synchronized when domain-wide Library Rename moves tracked library files.
+
 ## 3. Shared HTTP Client & Fault Isolation
 
 Every method receives `ctx: PluginContext` containing `ctx.http_client` (an `httpx.AsyncClient` pre-configured with operator proxy settings, TLS verification, custom `User-Agent`, timeout, and automatic HTTP `429 Retry-After` translation) and a secret-redacting `ctx.logger`.

@@ -1,0 +1,1102 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester — Movies Media Module API
+  version: 0.6.0
+  description: >
+    Dedicated Movies domain endpoints under /api/v1/movies/* mounted strictly when
+    `movies` is enabled in HARVESTER_ENABLED_MEDIA_TYPES (Constitution Principles III & IV).
+    Complements shared per-domain endpoints from Features 003-005 (indexers, download-clients,
+    queue, blocklist, quality-definitions, quality-profiles, custom-formats, release-profiles,
+    naming, import-settings, manual-import, library/rename, history).
+paths:
+  /api/v1/movies/lookup:
+    get:
+      summary: Search TMDB/IMDB for movies to add
+      operationId: movies_lookup
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Matching movies annotated with in-library status
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieLookupItem"
+        "503":
+          description: TMDB metadata provider not configured or unavailable
+
+  /api/v1/movies/library:
+    get:
+      summary: List movies in the Movies library
+      operationId: movies_list_library
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [announced, in_cinemas, released, missing, downloaded, upgraded]
+        - name: monitored
+          in: query
+          schema: { type: boolean }
+        - name: quality_profile_id
+          in: query
+          schema: { type: string }
+        - name: root_folder_id
+          in: query
+          schema: { type: string }
+        - name: collection_id
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string }
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [sort_title, year, added_at, status, size_bytes]
+            default: sort_title
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        "200":
+          description: List of movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieSummary"
+    post:
+      summary: Add a movie to the Movies library
+      operationId: movies_add_movie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieCreateRequest"
+      responses:
+        "201":
+          description: Created movie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetail"
+        "409":
+          description: Movie with this TMDB ID already exists
+
+  /api/v1/movies/library/bulk-edit:
+    post:
+      summary: Atomically update multiple selected movies
+      operationId: movies_bulk_edit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieBulkEditRequest"
+      responses:
+        "200":
+          description: Bulk edit summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieBulkActionResponse"
+
+  /api/v1/movies/library/bulk-delete:
+    post:
+      summary: Atomically delete multiple selected movies
+      operationId: movies_bulk_delete
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieBulkDeleteRequest"
+      responses:
+        "200":
+          description: Bulk delete summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieBulkActionResponse"
+
+  /api/v1/movies/library/{movie_id}:
+    get:
+      summary: Get detailed information for a movie
+      operationId: movies_get_detail
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Movie detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetail"
+        "404":
+          description: Movie not found
+    put:
+      summary: Update a movie configuration (opt-in move_files on root folder change)
+      operationId: movies_update_movie
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieUpdateRequest"
+      responses:
+        "200":
+          description: Updated movie detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetail"
+    delete:
+      summary: Remove a movie from tracking (non-destructive by default)
+      operationId: movies_delete_movie
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: delete_files
+          in: query
+          schema: { type: boolean, default: false }
+        - name: add_import_exclusion
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "204":
+          description: Movie deleted
+
+  /api/v1/movies/library/{movie_id}/refresh:
+    post:
+      summary: Refresh metadata, collection link, and cached artwork from TMDB
+      operationId: movies_refresh_movie
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Refreshed movie detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetail"
+
+  /api/v1/movies/library/{movie_id}/search/auto:
+    post:
+      summary: Trigger automatic release search, decision evaluation, and grab delegation
+      operationId: movies_auto_search
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Automatic search outcome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieAutoSearchResult"
+
+  /api/v1/movies/library/{movie_id}/search/interactive:
+    post:
+      summary: Run interactive release search for a movie with Decision Engine evaluations
+      operationId: movies_interactive_search
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Ranked interactive search candidates with explanations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieInteractiveSearchResponse"
+
+  /api/v1/movies/library/{movie_id}/grab:
+    post:
+      summary: Grab a specific candidate release for this movie
+      operationId: movies_grab_release
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieGrabRequest"
+      responses:
+        "200":
+          description: Grab delegation outcome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieAutoSearchResult"
+
+  /api/v1/movies/library/{movie_id}/rename/preview:
+    post:
+      summary: Preview Organize/Rename path diff for a single movie without touching disk
+      operationId: movies_rename_preview
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Dry-run rename preview
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieRenamePreviewItem"
+
+  /api/v1/movies/library/{movie_id}/rename:
+    post:
+      summary: Safely apply Organize/Rename for a single movie
+      operationId: movies_rename_apply
+      parameters:
+        - name: movie_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Applied rename outcome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieRenameApplyResponse"
+
+  /api/v1/movies/root-folders:
+    get:
+      summary: List configured Movies Root Folders with live disk space
+      operationId: movies_list_root_folders
+      responses:
+        "200":
+          description: Movies root folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MoviesRootFolderResponse"
+    post:
+      summary: Add a new Movies Root Folder (admin-only)
+      operationId: movies_create_root_folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoviesRootFolderCreateRequest"
+      responses:
+        "201":
+          description: Created root folder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoviesRootFolderResponse"
+
+  /api/v1/movies/root-folders/{root_folder_id}:
+    delete:
+      summary: Delete an unused Movies Root Folder (admin-only)
+      operationId: movies_delete_root_folder
+      parameters:
+        - name: root_folder_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Root folder removed
+        "409":
+          description: Root folder is still referenced by movies or collections
+
+  /api/v1/movies/library-import/scan:
+    post:
+      summary: Step 1 — Read-only Library Import Scanner preview
+      operationId: movies_library_import_scan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryImportScanRequest"
+      responses:
+        "200":
+          description: Proposed TMDB matches and probed file previews (no DB/disk writes)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryImportScanResponse"
+
+  /api/v1/movies/library-import/commit:
+    post:
+      summary: Step 2 — Commit selected/overridden Library Import matches into Movies DB (zero disk moves)
+      operationId: movies_library_import_commit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LibraryImportCommitRequest"
+      responses:
+        "200":
+          description: Imported movies summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryImportCommitResponse"
+
+  /api/v1/movies/collections:
+    get:
+      summary: List TMDB Movie Collections with owned vs. missing entries
+      operationId: movies_list_collections
+      responses:
+        "200":
+          description: Tracked collections
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieCollectionResponse"
+
+  /api/v1/movies/collections/{collection_id}:
+    put:
+      summary: Update Movie Collection monitoring and default settings
+      operationId: movies_update_collection
+      parameters:
+        - name: collection_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MovieCollectionUpdateRequest"
+      responses:
+        "200":
+          description: Updated collection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieCollectionResponse"
+
+  /api/v1/movies/collections/{collection_id}/add-missing:
+    post:
+      summary: Add missing non-excluded movies belonging to a collection
+      operationId: movies_collection_add_missing
+      parameters:
+        - name: collection_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Newly added collection movies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionAddMissingResponse"
+
+  /api/v1/movies/wanted/missing:
+    get:
+      summary: List monitored available movies missing a file
+      operationId: movies_wanted_missing
+      responses:
+        "200":
+          description: Missing movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieSummary"
+
+  /api/v1/movies/wanted/cutoff-unmet:
+    get:
+      summary: List monitored movies whose file quality is below Quality Profile cutoff
+      operationId: movies_wanted_cutoff_unmet
+      responses:
+        "200":
+          description: Cutoff-unmet movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieSummary"
+
+  /api/v1/movies/wanted/search:
+    post:
+      summary: Run rate-limit-aware batch automatic search for selected or all wanted movies
+      operationId: movies_wanted_batch_search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WantedBatchSearchRequest"
+      responses:
+        "200":
+          description: Batch search summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WantedBatchSearchResponse"
+
+  /api/v1/movies/calendar:
+    get:
+      summary: List Movies Calendar release milestones (cinema, digital, physical)
+      operationId: movies_calendar_json
+      parameters:
+        - name: start
+          in: query
+          schema: { type: string, format: date }
+        - name: end
+          in: query
+          schema: { type: string, format: date }
+        - name: unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Calendar milestone events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieCalendarEvent"
+
+  /api/v1/movies/calendar.ics:
+    get:
+      summary: Read-only iCalendar (.ics) feed (accepts apikey query param with log redaction)
+      operationId: movies_calendar_ics
+      parameters:
+        - name: apikey
+          in: query
+          schema: { type: string }
+        - name: past_days
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 365, default: 30 }
+        - name: future_days
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 730, default: 90 }
+        - name: unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: RFC 5545 iCalendar feed
+          content:
+            text/calendar:
+              schema:
+                type: string
+
+  /api/v1/movies/media-cover/{entity_type}/{tmdb_id}/{kind}:
+    get:
+      summary: Serve locally cached movie or collection poster/backdrop image
+      operationId: movies_media_cover
+      parameters:
+        - name: entity_type
+          in: path
+          required: true
+          schema: { type: string, enum: [movies, collections] }
+        - name: tmdb_id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [poster, backdrop] }
+      responses:
+        "200":
+          description: Cached JPEG image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Cached cover not found
+
+  /api/v1/movies/exclusions:
+    get:
+      summary: List Movie Import Exclusions
+      operationId: movies_list_exclusions
+      responses:
+        "200":
+          description: Import exclusions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MovieImportExclusionResponse"
+
+  /api/v1/movies/exclusions/{exclusion_id}:
+    delete:
+      summary: Remove a Movie Import Exclusion
+      operationId: movies_delete_exclusion
+      parameters:
+        - name: exclusion_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Exclusion removed
+
+  /api/v1/movies/settings/preferences:
+    get:
+      summary: Get isolated Movies domain preferences
+      operationId: movies_get_preferences
+      responses:
+        "200":
+          description: Movies preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoviesPreferencesResponse"
+    put:
+      summary: Update isolated Movies domain preferences (admin-only)
+      operationId: movies_update_preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoviesPreferencesUpdateRequest"
+      responses:
+        "200":
+          description: Updated Movies preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoviesPreferencesResponse"
+
+components:
+  schemas:
+    MinimumAvailability:
+      type: string
+      enum: [announced, in_cinemas, released]
+
+    MovieStatus:
+      type: string
+      enum: [announced, in_cinemas, released, missing, downloaded, upgraded]
+
+    VideoMediaInfo:
+      type: object
+      properties:
+        probe_status:
+          type: string
+          enum: [ok, unavailable, failed]
+        resolution: { type: ["string", "null"] }
+        width: { type: ["integer", "null"] }
+        height: { type: ["integer", "null"] }
+        video_codec: { type: ["string", "null"] }
+        video_bit_depth: { type: ["integer", "null"] }
+        video_dynamic_range: { type: ["string", "null"] }
+        audio_codec: { type: ["string", "null"] }
+        audio_channels: { type: ["string", "null"] }
+        audio_languages:
+          type: array
+          items: { type: string }
+        subtitle_languages:
+          type: array
+          items: { type: string }
+        runtime_seconds: { type: ["number", "null"] }
+        container: { type: ["string", "null"] }
+
+    MovieLookupItem:
+      type: object
+      required: [tmdb_id, title, in_library]
+      properties:
+        tmdb_id: { type: integer }
+        imdb_id: { type: ["string", "null"] }
+        title: { type: string }
+        original_title: { type: string }
+        year: { type: ["integer", "null"] }
+        overview: { type: string }
+        runtime_minutes: { type: ["integer", "null"] }
+        poster_url: { type: ["string", "null"] }
+        backdrop_url: { type: ["string", "null"] }
+        vote_average: { type: ["number", "null"] }
+        in_library: { type: boolean }
+        existing_movie_id: { type: ["string", "null"] }
+
+    MovieFileResponse:
+      type: object
+      required: [movie_file_id, relative_path, absolute_path, size_bytes, quality_id, quality_title]
+      properties:
+        movie_file_id: { type: string }
+        relative_path: { type: string }
+        absolute_path: { type: string }
+        size_bytes: { type: integer }
+        quality_id: { type: string }
+        quality_title: { type: string }
+        edition: { type: ["string", "null"] }
+        release_group: { type: ["string", "null"] }
+        media_info:
+          $ref: "#/components/schemas/VideoMediaInfo"
+        subtitle_paths:
+          type: array
+          items: { type: string }
+        imported_at: { type: string, format: date-time }
+
+    MovieSummary:
+      type: object
+      required: [movie_id, tmdb_id, title, status, monitored, minimum_availability, quality_profile_id]
+      properties:
+        movie_id: { type: string }
+        tmdb_id: { type: integer }
+        imdb_id: { type: ["string", "null"] }
+        title: { type: string }
+        sort_title: { type: string }
+        year: { type: ["integer", "null"] }
+        runtime_minutes: { type: ["integer", "null"] }
+        certification: { type: string }
+        genres: { type: array, items: { type: string } }
+        status: { $ref: "#/components/schemas/MovieStatus" }
+        minimum_availability: { $ref: "#/components/schemas/MinimumAvailability" }
+        is_available: { type: boolean }
+        cutoff_unmet: { type: boolean }
+        monitored: { type: boolean }
+        quality_profile_id: { type: string }
+        root_folder_id: { type: ["string", "null"] }
+        folder_path: { type: string }
+        collection_id: { type: ["string", "null"] }
+        poster_url: { type: ["string", "null"] }
+        backdrop_url: { type: ["string", "null"] }
+        has_file: { type: boolean }
+        size_bytes: { type: integer }
+        file_quality_title: { type: ["string", "null"] }
+        in_cinemas_at: { type: ["string", "null"], format: date }
+        digital_release_at: { type: ["string", "null"], format: date }
+        physical_release_at: { type: ["string", "null"], format: date }
+        tags: { type: array, items: { type: string } }
+        added_at: { type: string, format: date-time }
+
+    MovieDetail:
+      allOf:
+        - $ref: "#/components/schemas/MovieSummary"
+        - type: object
+          properties:
+            original_title: { type: string }
+            alternate_titles: { type: array, items: { type: string } }
+            overview: { type: string }
+            ratings: { type: object, additionalProperties: true }
+            tmdb_status: { type: string }
+            collection_title: { type: ["string", "null"] }
+            movie_file:
+              oneOf:
+                - $ref: "#/components/schemas/MovieFileResponse"
+                - type: "null"
+            last_refreshed_at: { type: ["string", "null"], format: date-time }
+
+    MovieCreateRequest:
+      type: object
+      required: [tmdb_id]
+      properties:
+        tmdb_id: { type: integer }
+        quality_profile_id: { type: ["string", "null"] }
+        root_folder_id: { type: ["string", "null"] }
+        minimum_availability:
+          $ref: "#/components/schemas/MinimumAvailability"
+        monitored: { type: boolean, default: true }
+        search_on_add: { type: boolean, default: false }
+        tags: { type: array, items: { type: string } }
+
+    MovieUpdateRequest:
+      type: object
+      properties:
+        monitored: { type: ["boolean", "null"] }
+        quality_profile_id: { type: ["string", "null"] }
+        root_folder_id: { type: ["string", "null"] }
+        move_files: { type: boolean, default: false }
+        minimum_availability:
+          oneOf:
+            - $ref: "#/components/schemas/MinimumAvailability"
+            - type: "null"
+        tags:
+          oneOf:
+            - type: array
+              items: { type: string }
+            - type: "null"
+
+    MovieBulkEditRequest:
+      type: object
+      required: [movie_ids]
+      properties:
+        movie_ids:
+          type: array
+          minItems: 1
+          items: { type: string }
+        monitored: { type: ["boolean", "null"] }
+        quality_profile_id: { type: ["string", "null"] }
+        root_folder_id: { type: ["string", "null"] }
+        move_files: { type: boolean, default: false }
+        minimum_availability:
+          oneOf:
+            - $ref: "#/components/schemas/MinimumAvailability"
+            - type: "null"
+        tags:
+          oneOf:
+            - type: array
+              items: { type: string }
+            - type: "null"
+        tag_mode:
+          type: string
+          enum: [replace, add, remove]
+          default: replace
+
+    MovieBulkDeleteRequest:
+      type: object
+      required: [movie_ids]
+      properties:
+        movie_ids:
+          type: array
+          minItems: 1
+          items: { type: string }
+        delete_files: { type: boolean, default: false }
+        add_import_exclusion: { type: boolean, default: false }
+
+    MovieBulkActionResponse:
+      type: object
+      required: [affected_count, movie_ids]
+      properties:
+        affected_count: { type: integer }
+        movie_ids: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+
+    MovieAutoSearchResult:
+      type: object
+      required: [movie_id, status, candidates_evaluated]
+      properties:
+        movie_id: { type: string }
+        status:
+          type: string
+          enum: [grabbed, no_approved_candidates, skipped_unavailable, skipped_unmonitored, error]
+        candidates_evaluated: { type: integer }
+        grabbed_title: { type: ["string", "null"] }
+        download_id: { type: ["string", "null"] }
+        message: { type: string }
+
+    MovieInteractiveSearchResponse:
+      type: object
+      required: [movie_id, title, total_results, results]
+      properties:
+        movie_id: { type: string }
+        title: { type: string }
+        year: { type: ["integer", "null"] }
+        imdb_id: { type: ["string", "null"] }
+        tmdb_id: { type: integer }
+        total_results: { type: integer }
+        results:
+          type: array
+          items: { type: object, additionalProperties: true }
+        indexer_errors:
+          type: array
+          items: { type: object, additionalProperties: true }
+
+    MovieGrabRequest:
+      type: object
+      required: [indexer_id, release_title, protocol]
+      properties:
+        indexer_id: { type: string }
+        release_title: { type: string }
+        protocol: { type: string, enum: [torrent, usenet] }
+        download_url: { type: ["string", "null"] }
+        magnet_uri: { type: ["string", "null"] }
+        info_hash: { type: ["string", "null"] }
+        guid: { type: ["string", "null"] }
+        size_bytes: { type: ["integer", "null"] }
+        force_bypass_blocklist: { type: boolean, default: false }
+
+    MovieRenamePreviewItem:
+      type: object
+      required: [movie_file_id, current_relative_path, target_relative_path, will_change]
+      properties:
+        movie_file_id: { type: string }
+        current_relative_path: { type: string }
+        target_relative_path: { type: string }
+        will_change: { type: boolean }
+
+    MovieRenameApplyResponse:
+      type: object
+      required: [renamed_count]
+      properties:
+        renamed_count: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovieRenamePreviewItem"
+
+    MoviesRootFolderCreateRequest:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1 }
+        label: { type: string, default: "" }
+        is_default: { type: boolean, default: false }
+
+    MoviesRootFolderResponse:
+      type: object
+      required: [root_folder_id, path, label, is_default, accessible, movie_count]
+      properties:
+        root_folder_id: { type: string }
+        path: { type: string }
+        label: { type: string }
+        is_default: { type: boolean }
+        accessible: { type: boolean }
+        free_space_bytes: { type: ["integer", "null"] }
+        total_space_bytes: { type: ["integer", "null"] }
+        movie_count: { type: integer }
+
+    LibraryImportScanRequest:
+      type: object
+      properties:
+        root_folder_id: { type: ["string", "null"] }
+        path: { type: ["string", "null"] }
+
+    LibraryImportCandidate:
+      type: object
+      required: [file_path, relative_path, folder_name, size_bytes, parsed_title, parsed_quality_id, confidence, already_in_library]
+      properties:
+        file_path: { type: string }
+        relative_path: { type: string }
+        folder_name: { type: string }
+        size_bytes: { type: integer }
+        parsed_title: { type: string }
+        parsed_year: { type: ["integer", "null"] }
+        parsed_quality_id: { type: string }
+        parsed_quality_title: { type: string }
+        parsed_edition: { type: ["string", "null"] }
+        parsed_release_group: { type: ["string", "null"] }
+        matched_tmdb_id: { type: ["integer", "null"] }
+        matched_title: { type: ["string", "null"] }
+        matched_year: { type: ["integer", "null"] }
+        matched_poster_url: { type: ["string", "null"] }
+        confidence: { type: string, enum: [high, medium, low, unmatched] }
+        already_in_library: { type: boolean }
+        media_info: { $ref: "#/components/schemas/VideoMediaInfo" }
+        warnings: { type: array, items: { type: string } }
+
+    LibraryImportScanResponse:
+      type: object
+      required: [root_folder_id, root_path, candidates]
+      properties:
+        root_folder_id: { type: ["string", "null"] }
+        root_path: { type: string }
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryImportCandidate"
+        ignored_count: { type: integer }
+
+    LibraryImportCommitItem:
+      type: object
+      required: [file_path, tmdb_id]
+      properties:
+        file_path: { type: string }
+        tmdb_id: { type: integer }
+        quality_id: { type: ["string", "null"] }
+        edition: { type: ["string", "null"] }
+        release_group: { type: ["string", "null"] }
+
+    LibraryImportCommitRequest:
+      type: object
+      required: [root_folder_id, items]
+      properties:
+        root_folder_id: { type: string }
+        quality_profile_id: { type: ["string", "null"] }
+        minimum_availability:
+          $ref: "#/components/schemas/MinimumAvailability"
+        monitored: { type: boolean, default: true }
+        tags: { type: array, items: { type: string } }
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/LibraryImportCommitItem"
+
+    LibraryImportCommitResponse:
+      type: object
+      required: [imported_count, skipped_count, movie_ids]
+      properties:
+        imported_count: { type: integer }
+        skipped_count: { type: integer }
+        movie_ids: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+
+    MovieCollectionPart:
+      type: object
+      required: [tmdb_id, title, in_library, excluded]
+      properties:
+        tmdb_id: { type: integer }
+        title: { type: string }
+        year: { type: ["integer", "null"] }
+        overview: { type: string }
+        poster_url: { type: ["string", "null"] }
+        in_library: { type: boolean }
+        movie_id: { type: ["string", "null"] }
+        status: { type: ["string", "null"] }
+        excluded: { type: boolean }
+
+    MovieCollectionResponse:
+      type: object
+      required: [collection_id, tmdb_collection_id, title, monitored, search_on_add, minimum_availability, owned_count, missing_count, parts]
+      properties:
+        collection_id: { type: string }
+        tmdb_collection_id: { type: integer }
+        title: { type: string }
+        overview: { type: string }
+        poster_url: { type: ["string", "null"] }
+        backdrop_url: { type: ["string", "null"] }
+        monitored: { type: boolean }
+        search_on_add: { type: boolean }
+        quality_profile_id: { type: ["string", "null"] }
+        root_folder_id: { type: ["string", "null"] }
+        minimum_availability: { $ref: "#/components/schemas/MinimumAvailability" }
+        owned_count: { type: integer }
+        missing_count: { type: integer }
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovieCollectionPart"
+
+    MovieCollectionUpdateRequest:
+      type: object
+      properties:
+        monitored: { type: ["boolean", "null"] }
+        search_on_add: { type: ["boolean", "null"] }
+        quality_profile_id: { type: ["string", "null"] }
+        root_folder_id: { type: ["string", "null"] }
+        minimum_availability:
+          oneOf:
+            - $ref: "#/components/schemas/MinimumAvailability"
+            - type: "null"
+
+    CollectionAddMissingResponse:
+      type: object
+      required: [collection_id, added_count, skipped_excluded_count, movie_ids]
+      properties:
+        collection_id: { type: string }
+        added_count: { type: integer }
+        skipped_excluded_count: { type: integer }
+        movie_ids: { type: array, items: { type: string } }
+
+    WantedBatchSearchRequest:
+      type: object
+      properties:
+        movie_ids:
+          type: array
+          items: { type: string }
+        scope:
+          type: string
+          enum: [selected, missing, cutoff_unmet]
+          default: selected
+
+    WantedBatchSearchResponse:
+      type: object
+      required: [searched_count, grabbed_count, results]
+      properties:
+        searched_count: { type: integer }
+        grabbed_count: { type: integer }
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovieAutoSearchResult"
+
+    MovieCalendarEvent:
+      type: object
+      required: [movie_id, tmdb_id, title, milestone, date, status, monitored]
+      properties:
+        movie_id: { type: string }
+        tmdb_id: { type: integer }
+        title: { type: string }
+        year: { type: ["integer", "null"] }
+        milestone: { type: string, enum: [in_cinemas, digital, physical] }
+        date: { type: string, format: date }
+        status: { $ref: "#/components/schemas/MovieStatus" }
+        monitored: { type: boolean }
+        has_file: { type: boolean }
+        poster_url: { type: ["string", "null"] }
+
+    MovieImportExclusionResponse:
+      type: object
+      required: [exclusion_id, tmdb_id, title, created_at]
+      properties:
+        exclusion_id: { type: string }
+        tmdb_id: { type: integer }
+        title: { type: string }
+        year: { type: ["integer", "null"] }
+        created_at: { type: string, format: date-time }
+
+    MoviesPreferencesResponse:
+      type: object
+      required: [release_delay_days, import_extra_subtitles, extra_subtitle_extensions, download_client_category, default_indexer_categories]
+      properties:
+        release_delay_days: { type: integer, minimum: 0, maximum: 365 }
+        import_extra_subtitles: { type: boolean }
+        extra_subtitle_extensions: { type: array, items: { type: string } }
+        download_client_category: { type: string }
+        default_indexer_categories: { type: array, items: { type: string } }
+
+    MoviesPreferencesUpdateRequest:
+      type: object
+      properties:
+        release_delay_days: { type: ["integer", "null"], minimum: 0, maximum: 365 }
+        import_extra_subtitles: { type: ["boolean", "null"] }
+        extra_subtitle_extensions:
+          oneOf:
+            - type: array
+              items: { type: string }
+            - type: "null"
+        download_client_category: { type: ["string", "null"] }
+        default_indexer_categories:
+          oneOf:
+            - type: array
+              items: { type: string }
+            - type: "null"

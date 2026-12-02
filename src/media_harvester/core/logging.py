@@ -31,6 +31,10 @@ _SENSITIVE_KEY_FRAGMENTS = (
 )
 
 _URL_CREDENTIAL_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^:/@\s]+:)([^@\s]+)(@)")
+_QUERY_SECRET_RE = re.compile(
+    r"([?&](?:apikey|api_key|token|access_token)=)([^&\s\"']+)",
+    re.IGNORECASE,
+)
 
 
 class SecretRegistry:
@@ -85,6 +89,7 @@ def register_config_secrets(config: InstanceConfig) -> None:
 def redact_string(text: str, registry: SecretRegistry | None = None) -> str:
     reg = registry or _GLOBAL_SECRET_REGISTRY
     result = _URL_CREDENTIAL_RE.sub(rf"\1{REDACTED}\3", text)
+    result = _QUERY_SECRET_RE.sub(rf"\1{REDACTED}", result)
     for secret in reg.snapshot():
         if secret in result:
             result = result.replace(secret, REDACTED)

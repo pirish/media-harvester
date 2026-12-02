@@ -105,6 +105,12 @@ def create_app(
         custom_modules=custom_modules,
     )
     merged_builtins: list[type[BasePlugin[Any]]] = list(BUILTIN_PLUGINS)
+    for module in module_registry.all_modules():
+        get_domain_plugins = getattr(module, "get_builtin_plugins", None)
+        if callable(get_domain_plugins):
+            for domain_plugin_cls in get_domain_plugins():
+                if domain_plugin_cls not in merged_builtins:
+                    merged_builtins.append(domain_plugin_cls)
     for extra_cls in builtin_plugins:
         if extra_cls not in merged_builtins:
             merged_builtins.append(extra_cls)
@@ -222,6 +228,46 @@ def create_app(
     download_service.register_completion_listener(_on_download_completed)
     download_service.register_fallback_search_listener(_on_download_failed)
 
+    movies_service: Any = None
+    if module_registry.is_enabled("movies"):
+        from media_harvester.media.movies.health import MoviesHealthCheck
+        from media_harvester.media.movies.parser import MoviesMediaParser
+        from media_harvester.media.movies.service import MoviesService
+        from media_harvester.media.movies.strategy import MoviesImportStrategy
+
+        movies_parser = domain_parsers.get("movies")
+        movies_strategy = domain_strategies.get("movies")
+        movies_service = MoviesService(
+            config=config,
+            db=db,
+            settings_service=settings_service,
+            plugin_service=plugin_service,
+            plugin_guard=plugin_guard,
+            indexer_service=indexer_service,
+            download_service=download_service,
+            decision_service=decision_service,
+            import_service=import_service,
+            event_bus=event_bus,
+            parser=movies_parser if isinstance(movies_parser, MoviesMediaParser) else None,
+            strategy=(
+                movies_strategy if isinstance(movies_strategy, MoviesImportStrategy) else None
+            ),
+        )
+        import_service.register_import_context_resolver(
+            "movies", movies_service.resolve_import_context
+        )
+        import_service.register_post_import_listener("movies", movies_service.on_post_import)
+        import_service.register_post_rename_listener("movies", movies_service.on_post_rename)
+
+        async def _on_movies_failed_download(mt: MediaType, failed: TrackedDownloadDTO) -> None:
+            if mt == "movies":
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await movies_service.handle_failed_download_fallback(
+                    mt, failed, transport=transport
+                )
+
+        download_service.register_fallback_search_listener(_on_movies_failed_download)
+
     health_service = HealthService(
         db=db,
         event_bus=event_bus,
@@ -236,6 +282,10 @@ def create_app(
             ImportPipelineHealthCheck(db=db),
         ],
     )
+    if module_registry.is_enabled("movies"):
+        from media_harvester.media.movies.health import MoviesHealthCheck
+
+        health_service.register(MoviesHealthCheck(db=db))
     for module in module_registry.all_modules():
         for check in module.get_health_checks():
             health_service.register(check)
@@ -301,7 +351,17 @@ def create_app(
             def _make_rss_handler(mt: MediaType) -> Callable[[], Awaitable[None]]:
                 async def _run_rss_sync() -> None:
                     transport = getattr(app.state, "plugin_http_transport", None)
-                    await indexer_rss_service.sync_media_type(mt, transport=transport)
+                    sync_result = await indexer_rss_service.sync_media_type(
+                        mt, transport=transport
+                    )
+                    if (
+                        mt == "movies"
+                        and movies_service is not None
+                        and sync_result.new_candidates
+                    ):
+                        await movies_service.process_rss_candidates(
+                            sync_result.new_candidates, transport=transport
+                        )
 
                 return _run_rss_sync
 
@@ -353,6 +413,40 @@ def create_app(
                     handler=_make_recycle_handler(domain_media),
                     media_type=domain_media,
                     interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
+        if movies_service is not None:
+
+            async def _run_movies_metadata_refresh() -> None:
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await movies_service.run_metadata_and_collections_refresh(transport=transport)
+
+            async def _run_movies_disk_sync() -> None:
+                await movies_service.run_disk_sync()
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="movies.metadata_refresh",
+                    display_name="Movies Metadata & Collections Refresh",
+                    handler=_run_movies_metadata_refresh,
+                    media_type="movies",
+                    interval_seconds=21600,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="movies.disk_sync",
+                    display_name="Movies Disk & Library Sync",
+                    handler=_run_movies_disk_sync,
+                    media_type="movies",
+                    interval_seconds=43200,
                     singleton=True,
                     enabled=True,
                     max_attempts=config.task_default_max_attempts,
@@ -421,6 +515,8 @@ def create_app(
     app.state.download_service = download_service
     app.state.decision_service = decision_service
     app.state.import_service = import_service
+    if movies_service is not None:
+        app.state.movies_service = movies_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 
@@ -438,7 +534,11 @@ def create_app(
         try:
             response = await call_next(request)
         except Exception as exc:
-            logger.exception("unhandled_request_error", error=redact_string(str(exc)))
+            logger.exception(
+                "unhandled_request_error",
+                path=redact_string(str(request.url)),
+                error=redact_string(str(exc)),
+            )
             return JSONResponse(
                 status_code=500,
                 content={"detail": "Internal server error", "code": "INTERNAL_ERROR"},
@@ -449,6 +549,14 @@ def create_app(
             )
         finally:
             structlog.contextvars.unbind_contextvars("request_id")
+
+        if request.url.path.startswith("/api/v1/") and request.url.query:
+            logger.info(
+                "http_request",
+                method=request.method,
+                url=redact_string(str(request.url)),
+                status_code=response.status_code,
+            )
 
         response.headers["X-Request-Id"] = req_id
         response.headers["X-Harvester-Instance-Id"] = config.instance_id

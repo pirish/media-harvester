@@ -96,6 +96,37 @@ def require_media_access(media_type: str, *, write: bool = False) -> Callable[..
     return _dep
 
 
+async def get_calendar_principal(request: Request) -> Principal:
+    """Authenticate read-only .ics calendar feed (header, session, OR ?apikey= query param)."""
+    db, auth_service, auth_provider, authz = _get_auth_components(request)
+    principal: Principal | None = None
+
+    raw_key = request.headers.get("X-Api-Key") or request.query_params.get("apikey")
+    if raw_key is not None and raw_key.strip():
+        async with db.session() as session:
+            principal = await auth_service.authenticate_api_key(session, raw_key.strip())
+        if principal is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or revoked API key",
+            )
+    else:
+        principal = await auth_provider.authenticate_request(request)
+
+    if principal is None or not principal.authenticated:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+    try:
+        authz.require_media(principal, "movies", write=False)
+    except UnauthorizedError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except ForbiddenError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return principal
+
+
 def check_settings_access(
     request: Request,
     principal: Principal,

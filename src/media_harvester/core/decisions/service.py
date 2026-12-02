@@ -21,9 +21,9 @@ from media_harvester.core.db.models import (
     ReleaseProfile,
 )
 from media_harvester.core.decisions.defaults import (
-    STARTER_DEFAULT_PROFILE,
     STARTER_QUALITY_DEFINITIONS,
-    build_default_profile_items,
+    STARTER_QUALITY_PROFILES,
+    build_profile_items,
 )
 from media_harvester.core.decisions.engine import DecisionEngine
 from media_harvester.core.decisions.models import (
@@ -188,25 +188,25 @@ class DecisionProfileService:
             )
         ).scalars().all()
         if not existing_profiles:
-            pseed = STARTER_DEFAULT_PROFILE[media_type]
-            items = build_default_profile_items(media_type)
-            session.add(
-                QualityProfile(
-                    media_type=media_type,
-                    name=pseed.name,
-                    is_default=True,
-                    upgrade_allowed=pseed.upgrade_allowed,
-                    cutoff_quality_id=pseed.cutoff_quality_id,
-                    min_custom_format_score=0,
-                    upgrade_until_custom_format_score=0,
-                    min_upgrade_format_score=1,
-                    preferred_protocol=pseed.preferred_protocol,
-                    items_json=json.dumps([item.model_dump() for item in items]),
-                    format_scores_json="{}",
-                    created_at=now,
-                    updated_at=now,
+            for pseed in STARTER_QUALITY_PROFILES[media_type]:
+                items = build_profile_items(media_type, pseed)
+                session.add(
+                    QualityProfile(
+                        media_type=media_type,
+                        name=pseed.name,
+                        is_default=pseed.is_default,
+                        upgrade_allowed=pseed.upgrade_allowed,
+                        cutoff_quality_id=pseed.cutoff_quality_id,
+                        min_custom_format_score=0,
+                        upgrade_until_custom_format_score=0,
+                        min_upgrade_format_score=1,
+                        preferred_protocol=pseed.preferred_protocol,
+                        items_json=json.dumps([item.model_dump() for item in items]),
+                        format_scores_json="{}",
+                        created_at=now,
+                        updated_at=now,
+                    )
                 )
-            )
         await session.commit()
 
     # --- Quality Definitions ---

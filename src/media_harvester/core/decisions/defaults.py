@@ -31,6 +31,7 @@ class QualityProfileSeed:
     allowed_quality_ids: tuple[str, ...]
     upgrade_allowed: bool = True
     preferred_protocol: str = "usenet"
+    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,16 +52,31 @@ class ImportSettingsSeed:
 
 STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
     "movies": (
+        QualityDefSeed("workprint", "Workprint", 5, "mb_per_minute", 110.0, 0.0, 0.0, 25.0),
         QualityDefSeed("cam", "CAM", 10, "mb_per_minute", 110.0, 0.0, 0.0, 30.0),
+        QualityDefSeed("telesync", "Telesync", 15, "mb_per_minute", 110.0, 0.0, 0.0, 35.0),
+        QualityDefSeed("telecine", "Telecine", 18, "mb_per_minute", 110.0, 0.0, 0.0, 40.0),
         QualityDefSeed("sdtv", "SDTV", 20, "mb_per_minute", 110.0, 2.0, 10.0, 35.0),
-        QualityDefSeed("webdl_720p", "WEBDL-720p", 30, "mb_per_minute", 110.0, 5.0, 30.0, 80.0),
+        QualityDefSeed("dvd", "DVD", 22, "mb_per_minute", 110.0, 3.0, 15.0, 50.0),
+        QualityDefSeed("webrip_480p", "WEBRip-480p", 25, "mb_per_minute", 110.0, 3.0, 15.0, 50.0),
+        QualityDefSeed("webdl_480p", "WEBDL-480p", 28, "mb_per_minute", 110.0, 3.0, 18.0, 55.0),
+        QualityDefSeed("hdtv_720p", "HDTV-720p", 30, "mb_per_minute", 110.0, 5.0, 25.0, 75.0),
+        QualityDefSeed("webrip_720p", "WEBRip-720p", 32, "mb_per_minute", 110.0, 5.0, 28.0, 80.0),
+        QualityDefSeed("webdl_720p", "WEBDL-720p", 35, "mb_per_minute", 110.0, 5.0, 30.0, 80.0),
         QualityDefSeed("bluray_720p", "Bluray-720p", 40, "mb_per_minute", 110.0, 10.0, 50.0, 120.0),
+        QualityDefSeed("hdtv_1080p", "HDTV-1080p", 45, "mb_per_minute", 110.0, 12.0, 55.0, 140.0),
+        QualityDefSeed(
+            "webrip_1080p", "WEBRip-1080p", 48, "mb_per_minute", 110.0, 14.0, 65.0, 160.0
+        ),
         QualityDefSeed("webdl_1080p", "WEBDL-1080p", 50, "mb_per_minute", 110.0, 15.0, 70.0, 160.0),
         QualityDefSeed(
             "bluray_1080p", "Bluray-1080p", 60, "mb_per_minute", 110.0, 25.0, 110.0, 250.0
         ),
         QualityDefSeed(
             "remux_1080p", "Remux-1080p", 70, "mb_per_minute", 110.0, 120.0, 280.0, 450.0
+        ),
+        QualityDefSeed(
+            "webrip_2160p", "WEBRip-2160p", 75, "mb_per_minute", 110.0, 45.0, 170.0, 350.0
         ),
         QualityDefSeed(
             "webdl_2160p", "WEBDL-2160p", 80, "mb_per_minute", 110.0, 50.0, 180.0, 350.0
@@ -113,36 +129,106 @@ STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
 
 STARTER_DEFAULT_PROFILE: dict[MediaType, QualityProfileSeed] = {
     "movies": QualityProfileSeed(
-        name="HD-1080p",
+        name="HD-720p/1080p",
         cutoff_quality_id="bluray_1080p",
-        allowed_quality_ids=("webdl_720p", "bluray_720p", "webdl_1080p", "bluray_1080p"),
+        allowed_quality_ids=(
+            "hdtv_720p",
+            "webrip_720p",
+            "webdl_720p",
+            "bluray_720p",
+            "hdtv_1080p",
+            "webrip_1080p",
+            "webdl_1080p",
+            "bluray_1080p",
+        ),
+        is_default=True,
     ),
     "tv": QualityProfileSeed(
         name="HD-1080p",
         cutoff_quality_id="bluray_1080p",
         allowed_quality_ids=("webdl_720p", "bluray_720p", "webdl_1080p", "bluray_1080p"),
+        is_default=True,
     ),
     "audiobooks": QualityProfileSeed(
         name="Standard M4B",
         cutoff_quality_id="m4b_hq",
         allowed_quality_ids=("mp3_128", "mp3_320", "m4b_hq", "flac_audiobook"),
+        is_default=True,
     ),
     "music": QualityProfileSeed(
         name="Lossless",
         cutoff_quality_id="flac_16bit",
         allowed_quality_ids=("mp3_320", "flac_16bit", "flac_24bit"),
+        is_default=True,
     ),
     "books": QualityProfileSeed(
         name="Standard eBook",
         cutoff_quality_id="epub",
         allowed_quality_ids=("pdf", "mobi", "azw3", "epub"),
+        is_default=True,
     ),
+}
+
+STARTER_QUALITY_PROFILES: dict[MediaType, tuple[QualityProfileSeed, ...]] = {
+    "movies": (
+        STARTER_DEFAULT_PROFILE["movies"],
+        QualityProfileSeed(
+            name="Any",
+            cutoff_quality_id="bluray_1080p",
+            allowed_quality_ids=(
+                "sdtv",
+                "dvd",
+                "webrip_480p",
+                "webdl_480p",
+                "hdtv_720p",
+                "webrip_720p",
+                "webdl_720p",
+                "bluray_720p",
+                "hdtv_1080p",
+                "webrip_1080p",
+                "webdl_1080p",
+                "bluray_1080p",
+                "remux_1080p",
+                "webrip_2160p",
+                "webdl_2160p",
+                "bluray_2160p",
+                "remux_2160p",
+            ),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="SD",
+            cutoff_quality_id="dvd",
+            allowed_quality_ids=("sdtv", "dvd", "webrip_480p", "webdl_480p"),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="Ultra-HD",
+            cutoff_quality_id="bluray_2160p",
+            allowed_quality_ids=("webrip_2160p", "webdl_2160p", "bluray_2160p", "remux_2160p"),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="HD-1080p Remux",
+            cutoff_quality_id="remux_1080p",
+            allowed_quality_ids=("webdl_1080p", "bluray_1080p", "remux_1080p"),
+            is_default=False,
+        ),
+    ),
+    "tv": (STARTER_DEFAULT_PROFILE["tv"],),
+    "audiobooks": (STARTER_DEFAULT_PROFILE["audiobooks"],),
+    "music": (STARTER_DEFAULT_PROFILE["music"],),
+    "books": (STARTER_DEFAULT_PROFILE["books"],),
 }
 
 STARTER_NAMING_CONFIGS: dict[MediaType, NamingSeed] = {
     "movies": NamingSeed(
-        folder_format="{Title} ({Year})",
-        file_format="{Title} ({Year}) {[Edition Tags]} [{Quality Title}]{ - Release Group}",
+        folder_format="{Movie Title} ({Release Year})",
+        file_format=(
+            "{Movie Title} ({Release Year}) {[Edition Tags]} [{Quality Full}]"
+            "{ [MediaInfo VideoDynamicRange]}{ [MediaInfo VideoCodec]}"
+            "{ [MediaInfo AudioCodec]}{ - Release Group}"
+        ),
     ),
     "tv": NamingSeed(
         folder_format="{Series Title}/Season {Season:02d}",
@@ -186,9 +272,11 @@ STARTER_IMPORT_SETTINGS: dict[MediaType, ImportSettingsSeed] = {
 }
 
 
-def build_default_profile_items(media_type: MediaType) -> list[QualityProfileItemDTO]:
+def build_profile_items(
+    media_type: MediaType,
+    profile_seed: QualityProfileSeed,
+) -> list[QualityProfileItemDTO]:
     defs = STARTER_QUALITY_DEFINITIONS[media_type]
-    profile_seed = STARTER_DEFAULT_PROFILE[media_type]
     allowed = set(profile_seed.allowed_quality_ids)
     return [
         QualityProfileItemDTO(
@@ -199,3 +287,7 @@ def build_default_profile_items(media_type: MediaType) -> list[QualityProfileIte
         )
         for qd in defs
     ]
+
+
+def build_default_profile_items(media_type: MediaType) -> list[QualityProfileItemDTO]:
+    return build_profile_items(media_type, STARTER_DEFAULT_PROFILE[media_type])

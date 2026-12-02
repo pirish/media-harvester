@@ -64,7 +64,8 @@ async def check_and_migrate(
 
     async with db.engine.begin() as conn:
         current_heads = set(await conn.run_sync(_get_current_heads, db.db_schema))
-        if current_heads == expected_heads:
+        # Preserve dormant domain branch heads when a previously enabled media type is disabled
+        if expected_heads.issubset(current_heads):
             return tuple(sorted(current_heads))
 
         if not config.db_auto_migrate and not force_upgrade:
@@ -74,9 +75,17 @@ async def check_and_migrate(
                 "set HARVESTER_DB_AUTO_MIGRATE=true."
             )
 
+        known_revs = {rev.revision for rev in script.walk_revisions()}
+        dormant_heads = current_heads - known_revs
+
         def _do_upgrade(sync_conn: Connection) -> None:
             alembic_cfg.attributes["connection"] = sync_conn
-            command.upgrade(alembic_cfg, "heads")
+            if not dormant_heads:
+                command.upgrade(alembic_cfg, "heads")
+                return
+            # Upgrade only the missing enabled heads without failing on dormant domain revisions
+            for target_head in sorted(expected_heads - current_heads):
+                command.upgrade(alembic_cfg, target_head)
 
         await conn.run_sync(_do_upgrade)
         updated_heads = await conn.run_sync(_get_current_heads, db.db_schema)

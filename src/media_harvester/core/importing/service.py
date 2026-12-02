@@ -7,7 +7,8 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -30,6 +31,7 @@ from media_harvester.core.decisions.defaults import (
     STARTER_IMPORT_SETTINGS,
     STARTER_NAMING_CONFIGS,
 )
+from media_harvester.core.decisions.models import ParsedReleaseInfo
 from media_harvester.core.decisions.parser import BaselineMediaParser, MediaParser
 from media_harvester.core.downloads.models import TrackedDownloadDTO
 from media_harvester.core.downloads.service import DownloadOrchestrationService
@@ -58,6 +60,60 @@ from media_harvester.core.importing.transfer import SafeFileTransferEngine
 from media_harvester.core.logging import redact_string
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass(slots=True)
+class CompanionFileSpec:
+    """Companion file (e.g., external subtitle) transferred alongside the main media file."""
+
+    source_path: Path
+    suffix_tag: str  # e.g. ".en.srt", ".en.forced.srt", ".srt"
+
+
+@dataclass(slots=True)
+class DomainImportContext:
+    """Domain-provided overrides resolved before formatting paths & transferring files."""
+
+    root_folder: Path | None = None
+    title: str | None = None
+    year: int | None = None
+    media_item_id: str | None = None
+    extra_tokens: dict[str, Any] = field(default_factory=dict)
+    companion_files: list[CompanionFileSpec] = field(default_factory=list)
+    domain_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class PostImportPayload:
+    """Payload delivered to registered domain post-import listeners after commit."""
+
+    media_type: MediaType
+    media_item_id: str | None
+    tracked_file: TrackedLibraryFileDTO
+    source_path: str
+    is_upgrade: bool
+    companion_relative_paths: list[str] = field(default_factory=list)
+    domain_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class PostRenamePayload:
+    """Payload delivered to registered domain post-rename listeners after file rename."""
+
+    media_type: MediaType
+    file_id: str
+    media_item_id: str | None
+    previous_absolute_path: str
+    new_absolute_path: str
+    new_relative_path: str
+
+
+DomainImportContextResolver = Callable[
+    [MediaType, str | None, Path, Path, ParsedReleaseInfo],
+    Awaitable[DomainImportContext | None],
+]
+PostImportListener = Callable[[PostImportPayload], Awaitable[None]]
+PostRenameListener = Callable[[PostRenamePayload], Awaitable[None]]
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -203,6 +259,33 @@ class ImportPipelineService:
             concurrency=config.import_io_concurrency,
             stability_check_ms=config.import_stability_check_ms,
         )
+        self._context_resolvers: dict[MediaType, DomainImportContextResolver] = {}
+        self._post_import_listeners: dict[MediaType, list[PostImportListener]] = {}
+        self._post_rename_listeners: dict[MediaType, list[PostRenameListener]] = {}
+
+    def register_import_context_resolver(
+        self,
+        media_type: MediaType,
+        resolver: DomainImportContextResolver,
+    ) -> None:
+        """Register domain-specific root folder, token, and companion-file resolver (006-010)."""
+        self._context_resolvers[media_type] = resolver
+
+    def register_post_import_listener(
+        self,
+        media_type: MediaType,
+        listener: PostImportListener,
+    ) -> None:
+        """Register domain-specific listener invoked after tracked file + history commit."""
+        self._post_import_listeners.setdefault(media_type, []).append(listener)
+
+    def register_post_rename_listener(
+        self,
+        media_type: MediaType,
+        listener: PostRenameListener,
+    ) -> None:
+        """Register domain-specific listener invoked after library rename commits."""
+        self._post_rename_listeners.setdefault(media_type, []).append(listener)
 
     def get_parser(self, media_type: MediaType) -> MediaParser:
         parser = self._parsers.get(media_type)
@@ -515,14 +598,29 @@ class ImportPipelineService:
             settings = await self.get_import_settings(session, media_type)
             naming = await self.get_naming_config(session, media_type)
 
-        if not settings.root_folder.strip():
-            # No library root folder configured yet — leave download in completed_pending_import
-            msg = f"No library root_folder configured in Import Settings for {media_type}."
-            return ImportResultDTO(status="import_blocked", warnings=[msg])
-
         source_root = Path(local_raw)
         files = await asyncio.to_thread(_walk_files_sync, source_root)
         if not files:
+            if not settings.root_folder.strip() and media_type not in self._context_resolvers:
+                msg = f"No library root_folder configured in Import Settings for {media_type}."
+                return ImportResultDTO(status="import_blocked", warnings=[msg])
+            if not settings.root_folder.strip():
+                # Check if domain resolver has a root folder; if not, keep completed_pending_import
+                resolver_pre = self._context_resolvers.get(media_type)
+                pre_ctx = (
+                    await resolver_pre(
+                        media_type,
+                        tracked.media_item_id,
+                        source_root,
+                        source_root,
+                        self.get_parser(media_type).parse_release(tracked.release_title),
+                    )
+                    if resolver_pre is not None
+                    else None
+                )
+                if pre_ctx is None or pre_ctx.root_folder is None:
+                    msg = f"No library root_folder configured in Import Settings for {media_type}."
+                    return ImportResultDTO(status="import_blocked", warnings=[msg])
             msg = f"Completed download path contains no readable files: {source_root}"
             await self._set_download_blocked_status(
                 tracked.download_id, status="import_blocked", warning=msg
@@ -580,15 +678,43 @@ class ImportPipelineService:
             )
             return ImportResultDTO(status="manual_import_required", warnings=[msg])
 
+        parser = self.get_parser(media_type)
+        parsed = parser.parse_release(tracked.release_title)
+
+        # Resolve optional domain context (multi-root folder, canonical metadata, companions)
+        resolver = self._context_resolvers.get(media_type)
+        domain_ctx: DomainImportContext | None = None
+        if resolver is not None:
+            domain_ctx = await resolver(
+                media_type,
+                tracked.media_item_id,
+                source_root,
+                media_files[0].source_path,
+                parsed,
+            )
+
+        effective_root_str = (
+            str(domain_ctx.root_folder)
+            if domain_ctx is not None and domain_ctx.root_folder is not None
+            else settings.root_folder.strip()
+        )
+        if not effective_root_str:
+            # No library root folder configured yet — leave download in completed_pending_import
+            msg = f"No library root_folder configured in Import Settings for {media_type}."
+            return ImportResultDTO(status="import_blocked", warnings=[msg])
+
         if self._download_service is not None:
             await self._download_service.mark_importing(tracked.download_id)
 
         requested_mode: TransferMode = (
             "hardlink" if tracked.protocol == "torrent" else "move"
         )
-        parser = self.get_parser(media_type)
-        parsed = parser.parse_release(tracked.release_title)
-        root_dir = Path(settings.root_folder)
+        root_dir = Path(effective_root_str)
+        effective_media_item_id = (
+            domain_ctx.media_item_id
+            if domain_ctx is not None and domain_ctx.media_item_id
+            else tracked.media_item_id
+        )
 
         imported_dtos: list[TrackedLibraryFileDTO] = []
         recycled_paths: list[str] = []
@@ -600,12 +726,24 @@ class ImportPipelineService:
         try:
             for idx, mfile in enumerate(media_files, start=1):
                 extra_toks: dict[str, Any] = dict(parsed.extra_tokens)
+                if domain_ctx is not None and domain_ctx.extra_tokens:
+                    extra_toks.update(domain_ctx.extra_tokens)
                 if len(media_files) > 1:
                     extra_toks.setdefault("Track", idx)
+                effective_title = (
+                    domain_ctx.title
+                    if domain_ctx is not None and domain_ctx.title
+                    else parsed.raw_title
+                )
+                effective_year = (
+                    domain_ctx.year
+                    if domain_ctx is not None and domain_ctx.year is not None
+                    else parsed.year
+                )
                 tokens = strategy.build_naming_tokens(
                     parsed=parsed,
-                    title=parsed.raw_title,
-                    year=parsed.year,
+                    title=effective_title,
+                    year=effective_year,
                     extra_tokens=extra_toks,
                 )
                 if naming.rename_enabled:
@@ -622,14 +760,14 @@ class ImportPipelineService:
                 replaces_path: Path | None = None
                 replaces_rel: str | None = None
                 prev_quality: str | None = None
-                if tracked.media_item_id and len(media_files) == 1:
+                if effective_media_item_id and len(media_files) == 1:
                     async with self._db.session() as session:
                         existing = (
                             await session.execute(
                                 select(TrackedLibraryFile)
                                 .where(
                                     TrackedLibraryFile.media_type == media_type,
-                                    TrackedLibraryFile.media_item_id == tracked.media_item_id,
+                                    TrackedLibraryFile.media_item_id == effective_media_item_id,
                                 )
                                 .limit(1)
                             )
@@ -653,6 +791,35 @@ class ImportPipelineService:
                 if outcome.recycle_bin_path is not None:
                     recycled_paths.append(str(outcome.recycle_bin_path))
 
+                # Transfer optional companion files (e.g., external subtitles) alongside main file
+                companion_rel_paths: list[str] = []
+                if domain_ctx is not None and domain_ctx.companion_files and len(media_files) == 1:
+                    base_dest_stem = outcome.destination_path.with_suffix("")
+                    for comp in domain_ctx.companion_files:
+                        comp_dest = Path(f"{base_dest_stem}{comp.suffix_tag}")
+                        comp_rel = (
+                            str(comp_dest.relative_to(root_dir)).replace("\\", "/")
+                            if root_dir in comp_dest.parents
+                            else comp_dest.name
+                        )
+                        try:
+                            await self._transfer.transfer_file(
+                                source=comp.source_path,
+                                destination=comp_dest,
+                                relative_path=comp_rel,
+                                requested_mode=requested_mode,
+                                settings=settings,
+                                cleanup_root=cleanup_root,
+                            )
+                            companion_rel_paths.append(comp_rel)
+                        except Exception as comp_exc:
+                            logger.warning(
+                                "companion_file_transfer_skipped",
+                                media_type=media_type,
+                                source=str(comp.source_path),
+                                error=redact_string(str(comp_exc)),
+                            )
+
                 async with self._db.session() as session:
                     if replaces_row_id is not None:
                         old_row = await session.get(TrackedLibraryFile, replaces_row_id)
@@ -664,9 +831,9 @@ class ImportPipelineService:
                     now = utcnow()
                     lib_row = TrackedLibraryFile(
                         media_type=media_type,
-                        media_item_id=tracked.media_item_id,
-                        title=parsed.raw_title,
-                        year=parsed.year,
+                        media_item_id=effective_media_item_id,
+                        title=effective_title,
+                        year=effective_year,
                         relative_path=rel_path,
                         absolute_path=str(outcome.destination_path),
                         quality_id=parsed.quality_id,
@@ -689,7 +856,7 @@ class ImportPipelineService:
                         media_type=media_type,
                         event_type="upgraded" if is_upgrade else "imported",
                         release_title=tracked.release_title,
-                        media_item_id=tracked.media_item_id,
+                        media_item_id=effective_media_item_id,
                         file_id=lib_row.file_id,
                         quality_id=parsed.quality_id,
                         indexer_id=tracked.indexer_id,
@@ -699,6 +866,7 @@ class ImportPipelineService:
                         transfer_mode=outcome.transfer_mode,
                         details={
                             "previous_quality_id": prev_quality,
+                            "companion_files": companion_rel_paths,
                             "recycle_bin_path": (
                                 str(outcome.recycle_bin_path)
                                 if outcome.recycle_bin_path is not None
@@ -707,8 +875,26 @@ class ImportPipelineService:
                         },
                     )
                     await session.commit()
-                    imported_dtos.append(_library_file_to_dto(lib_row))
+                    dto = _library_file_to_dto(lib_row)
+                    imported_dtos.append(dto)
                     history_ids.append(evt.event_id)
+
+                for post_listener in self._post_import_listeners.get(media_type, ()):
+                    await post_listener(
+                        PostImportPayload(
+                            media_type=media_type,
+                            media_item_id=effective_media_item_id,
+                            tracked_file=dto,
+                            source_path=str(outcome.source_path),
+                            is_upgrade=is_upgrade,
+                            companion_relative_paths=companion_rel_paths,
+                            domain_metadata=(
+                                dict(domain_ctx.domain_metadata)
+                                if domain_ctx is not None
+                                else {}
+                            ),
+                        )
+                    )
         except ImportBlockedError as exc:
             await self._set_download_blocked_status(
                 tracked.download_id, status="import_blocked", warning=redact_string(str(exc))
@@ -1060,9 +1246,11 @@ class ImportPipelineService:
                 if root_dir in tgt.parents
                 else tgt.name
             )
+            media_item_for_hook: str | None = None
             async with self._db.session() as session:
                 row = await session.get(TrackedLibraryFile, item.file_id)
                 if row is not None:
+                    media_item_for_hook = row.media_item_id
                     row.absolute_path = str(tgt)
                     row.relative_path = rel_str
                     row.updated_at = utcnow()
@@ -1079,6 +1267,17 @@ class ImportPipelineService:
                         details={"previous_path": str(cur)},
                     )
                     await session.commit()
+            for rename_listener in self._post_rename_listeners.get(media_type, ()):
+                await rename_listener(
+                    PostRenamePayload(
+                        media_type=media_type,
+                        file_id=item.file_id,
+                        media_item_id=media_item_for_hook,
+                        previous_absolute_path=str(cur),
+                        new_absolute_path=str(tgt),
+                        new_relative_path=rel_str,
+                    )
+                )
             renamed_count += 1
 
         return LibraryRenameResultDTO(
