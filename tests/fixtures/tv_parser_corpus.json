@@ -1,0 +1,1979 @@
+[
+  {
+    "title": "The.Expanse.S01E05.Back.to.the.Butcher.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      5
+    ],
+    "release_group": "NTb",
+    "codec": "x264"
+  },
+  {
+    "title": "Severance.S02E01.Hello.Ms.Cobel.2160p.ATVP.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 2,
+    "expected_episodes": [
+      1
+    ],
+    "release_group": "FLUX",
+    "codec": "x265",
+    "dynamic_range": "DV HDR10"
+  },
+  {
+    "title": "Breaking.Bad.S05E14.Ozymandias.1080p.BluRay.REMUX.AVC.DTS-HD.MA.5.1-EPSiLON.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "remux_1080p",
+    "expected_season": 5,
+    "expected_episodes": [
+      14
+    ],
+    "release_group": "EPSiLON",
+    "codec": "x264"
+  },
+  {
+    "title": "Game.of.Thrones.S08E03.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.Atmos-FGT.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "remux_2160p",
+    "expected_season": 8,
+    "expected_episodes": [
+      3
+    ],
+    "release_group": "FGT",
+    "codec": "x265",
+    "dynamic_range": "HDR10"
+  },
+  {
+    "title": "The.Last.of.Us.S01E03.2160p.BluRay.x265.HDR10Plus.DTS-HD.MA.5.1-CtrlHD.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      3
+    ],
+    "release_group": "CtrlHD",
+    "codec": "x265",
+    "dynamic_range": "HDR10+"
+  },
+  {
+    "title": "Succession.S04E03.1080p.MAX.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      3
+    ],
+    "release_group": "NTb"
+  },
+  {
+    "title": "Silo.S01E10.1080p.WEBRip.x265-RARBG.mp4",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      10
+    ],
+    "release_group": "RARBG",
+    "codec": "x265"
+  },
+  {
+    "title": "Andor.S01E06.The.Eye.2160p.DSNP.WEBRip.x265.10bit.HDR-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      6
+    ],
+    "release_group": "FLUX"
+  },
+  {
+    "title": "Better.Call.Saul.S06E07.720p.NF.WEB-DL.DDP5.1.x264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_720p",
+    "expected_season": 6,
+    "expected_episodes": [
+      7
+    ],
+    "release_group": "NTb"
+  },
+  {
+    "title": "The.Wire.S04E13.720p.BluRay.x264-DEMAND.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_720p",
+    "expected_season": 4,
+    "expected_episodes": [
+      13
+    ],
+    "release_group": "DEMAND"
+  },
+  {
+    "title": "The.Sopranos.S03E11.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      11
+    ],
+    "release_group": "ROVERS"
+  },
+  {
+    "title": "Lost.S01E01.720p.HDTV.x264-DIMENSION.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_720p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ],
+    "release_group": "DIMENSION"
+  },
+  {
+    "title": "Doctor.Who.2005.S13E01.1080p.HDTV.H264-MTB.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_1080p",
+    "expected_season": 13,
+    "expected_episodes": [
+      1
+    ],
+    "release_group": "MTB"
+  },
+  {
+    "title": "Planet.Earth.II.S01E01.2160p.HDTV.HEVC.HLG-HLGGRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ],
+    "dynamic_range": "HLG"
+  },
+  {
+    "title": "Seinfeld.S05E02.DVDRip.XviD-SAiNTS.avi",
+    "expected_kind": "standard",
+    "expected_quality": "dvd",
+    "expected_season": 5,
+    "expected_episodes": [
+      2
+    ],
+    "codec": "XviD"
+  },
+  {
+    "title": "Friends.S02E14.480p.WEB-DL.AAC2.0.H.264-BTN.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_480p",
+    "expected_season": 2,
+    "expected_episodes": [
+      14
+    ]
+  },
+  {
+    "title": "The.Office.US.S03E09.480p.WEBRip.x264-RMTeam.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_480p",
+    "expected_season": 3,
+    "expected_episodes": [
+      9
+    ]
+  },
+  {
+    "title": "Law.and.Order.S20E04.SDTV.x264-LOL.mp4",
+    "expected_kind": "standard",
+    "expected_quality": "sdtv",
+    "expected_season": 20,
+    "expected_episodes": [
+      4
+    ],
+    "release_group": "LOL"
+  },
+  {
+    "title": "Mr.Robot.S04E07.PROPER.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      7
+    ],
+    "is_proper": true
+  },
+  {
+    "title": "Fallout.2024.S01E01.REPACK.2160p.AMZN.WEB-DL.DDP5.1.DV.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ],
+    "is_repack": true
+  },
+  {
+    "title": "House.of.the.Dragon.S02E04.REPACK.1080p.HMAX.WEB-DL.DDP5.1.Atmos.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      4
+    ],
+    "is_repack": true
+  },
+  {
+    "title": "Shogun.2024.S01E09.1080p.HULU.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      9
+    ]
+  },
+  {
+    "title": "Dark.S02E06.GERMAN.1080p.NF.WEB-DL.DDP5.1.x264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      6
+    ]
+  },
+  {
+    "title": "Chernobyl.S01E05.Vichnaya.Pamyat.1080p.BluRay.x265.10bit-QxR.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      5
+    ],
+    "release_group": "QxR"
+  },
+  {
+    "title": "True.Detective.S01E04.1080p.BluRay.AV1-GROUPA.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      4
+    ],
+    "codec": "AV1"
+  },
+  {
+    "title": "Battlestar.Galactica.2004.1x05.720p.BluRay.x264-SiNNERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_720p",
+    "expected_season": 1,
+    "expected_episodes": [
+      5
+    ]
+  },
+  {
+    "title": "Firefly.1x01.Serenity.1080p.BluRay.x264-SHORTBREHD.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "Buffy.the.Vampire.Slayer.3x18.DVDRip.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "dvd",
+    "expected_season": 3,
+    "expected_episodes": [
+      18
+    ]
+  },
+  {
+    "title": "The.X-Files.2x20.720p.WEB-DL.DD5.1.H.264-BTN.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_720p",
+    "expected_season": 2,
+    "expected_episodes": [
+      20
+    ]
+  },
+  {
+    "title": "Stargate.SG-1.Season.4.Episode.6.1080p.BluRay.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      6
+    ]
+  },
+  {
+    "title": "Twin.Peaks.Season.1.Episode.1.1080p.BluRay.REMUX.AVC-FGT.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "remux_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "The.Mandalorian.S03E08.2160p.DSNP.WEB-DL.DDP5.1.Atmos.DV.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 3,
+    "expected_episodes": [
+      8
+    ],
+    "dynamic_range": "DV"
+  },
+  {
+    "title": "Slow.Horses.S04E06.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      6
+    ]
+  },
+  {
+    "title": "The.Bear.S03E01.1080p.HULU.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "Fargo.S05E10.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 5,
+    "expected_episodes": [
+      10
+    ]
+  },
+  {
+    "title": "Foundation.2021.S02E09.2160p.ATVP.WEB-DL.DDP5.1.Atmos.HDR.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 2,
+    "expected_episodes": [
+      9
+    ],
+    "dynamic_range": "HDR10"
+  },
+  {
+    "title": "For.All.Mankind.S04E10.1080p.ATVP.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      10
+    ]
+  },
+  {
+    "title": "Ted.Lasso.S03E12.1080p.ATVP.WEBRip.x264-GALAXYTV.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      12
+    ]
+  },
+  {
+    "title": "Stranger.Things.S04E09.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 4,
+    "expected_episodes": [
+      9
+    ],
+    "dynamic_range": "DV HDR10"
+  },
+  {
+    "title": "The.Boys.S04E08.2160p.AMZN.WEB-DL.DDP5.1.HDR10Plus.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 4,
+    "expected_episodes": [
+      8
+    ],
+    "dynamic_range": "HDR10+"
+  },
+  {
+    "title": "Invincible.2021.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "Arcane.S02E09.2160p.NF.WEB-DL.DDP5.1.Atmos.DV.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 2,
+    "expected_episodes": [
+      9
+    ]
+  },
+  {
+    "title": "Blue.Eye.Samurai.S01E05.1080p.NF.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      5
+    ]
+  },
+  {
+    "title": "Poker.Face.2023.S01E01.1080p.PCOK.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "The.White.Lotus.S02E07.1080p.HMAX.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      7
+    ]
+  },
+  {
+    "title": "Only.Murders.in.the.Building.S04E10.720p.HULU.WEBRip.x264-BAE.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_720p",
+    "expected_season": 4,
+    "expected_episodes": [
+      10
+    ]
+  },
+  {
+    "title": "Abbott.Elementary.S03E14.720p.HDTV.x264-SYNCOPY.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_720p",
+    "expected_season": 3,
+    "expected_episodes": [
+      14
+    ]
+  },
+  {
+    "title": "Taskmaster.UK.S17E01.1080p.HDTV.H264-DARKFLiX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_1080p",
+    "expected_season": 17,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "Star.Trek.Strange.New.Worlds.S02E09.2160p.WEB.H265-ETHEL.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 2,
+    "expected_episodes": [
+      9
+    ]
+  },
+  {
+    "title": "Reacher.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "3.Body.Problem.S01E05.2160p.NF.WEB-DL.DV.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      5
+    ]
+  },
+  {
+    "title": "Ripley.S01E08.1080p.NF.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "The.Penguin.S01E08.2160p.MAX.WEB-DL.DDP5.1.Atmos.DV.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "Pachinko.S02E08.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "Yellowjackets.S02E09.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      9
+    ]
+  },
+  {
+    "title": "Barry.S04E08.1080p.HMAX.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "Reservation.Dogs.S03E10.1080p.HULU.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      10
+    ]
+  },
+  {
+    "title": "What.We.Do.in.the.Shadows.S05E10.1080p.WEB.H264-EDITH.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 5,
+    "expected_episodes": [
+      10
+    ]
+  },
+  {
+    "title": "The.Diplomat.2023.S02E06.1080p.NF.WEB-DL.DDP5.1.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      6
+    ]
+  },
+  {
+    "title": "Interview.with.the.Vampire.S02E08.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      8
+    ]
+  },
+  {
+    "title": "Sherlock.S00E01.The.Abominable.Bride.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 0,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "Doctor.Who.2005.S00E150.The.Giggle.1080p.DSNP.WEB-DL.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 0,
+    "expected_episodes": [
+      150
+    ]
+  },
+  {
+    "title": "Black.Mirror.S00E01.White.Christmas.1080p.NF.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 0,
+    "expected_episodes": [
+      1
+    ]
+  },
+  {
+    "title": "The.Expanse.S06E06.PROPER.2160p.AMZN.WEB-DL.HDR.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 6,
+    "expected_episodes": [
+      6
+    ],
+    "is_proper": true
+  },
+  {
+    "title": "Chernobyl.S01E01.RERIP.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1
+    ],
+    "is_repack": true
+  },
+  {
+    "title": "The.Expanse.S01E01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Star.Trek.TNG.S03E26E27.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      26,
+      27
+    ]
+  },
+  {
+    "title": "Battlestar.Galactica.S01E01-E02.1080p.BluRay.REMUX.AVC-FGT.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "remux_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Lost.S06E17-E18.The.End.1080p.BluRay.x264-DEMAND.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 6,
+    "expected_episodes": [
+      17,
+      18
+    ]
+  },
+  {
+    "title": "Stranger.Things.S01E01-03.1080p.NF.WEB-DL.x264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "title": "Avatar.The.Last.Airbender.S03E18E19E20E21.1080p.BluRay.x265-QxR.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      18,
+      19,
+      20,
+      21
+    ]
+  },
+  {
+    "title": "The.Office.US.S04E01E02.Fun.Run.1080p.BluRay.x264-SHORTBREHD.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 4,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Friends.S05E23E24.1080p.BluRay.x264-PSYCHD.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 5,
+    "expected_episodes": [
+      23,
+      24
+    ]
+  },
+  {
+    "title": "The.Simpsons.S06E25-E26.720p.WEB-DL.H.264-BTN.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_720p",
+    "expected_season": 6,
+    "expected_episodes": [
+      25,
+      26
+    ]
+  },
+  {
+    "title": "24.S07E01E02.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 7,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Stargate.SG-1.S01E01-E02.Children.of.the.Gods.1080p.BluRay.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Firefly.1x01-02.Serenity.1080p.BluRay.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Westworld.S01E01-E02.2160p.UHD.BluRay.x265.HDR-TERMINAL.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Silo.S01E01E02.2160p.ATVP.WEB-DL.DV.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Andor.S01E01E02E03.1080p.DSNP.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "title": "The.Expanse.S04E09-E10.2160p.AMZN.WEB-DL.HDR.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 4,
+    "expected_episodes": [
+      9,
+      10
+    ]
+  },
+  {
+    "title": "Severance.S01E01-02.1080p.ATVP.WEB-DL.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Parks.and.Recreation.S07E12E13.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 7,
+    "expected_episodes": [
+      12,
+      13
+    ]
+  },
+  {
+    "title": "Brooklyn.Nine-Nine.S08E09E10.1080p.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 8,
+    "expected_episodes": [
+      9,
+      10
+    ]
+  },
+  {
+    "title": "Star.Trek.Voyager.S01E01E02.Caretaker.DVDRip.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "dvd",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Star.Trek.DS9.S01E01-E02.Emissary.480p.WEBRip.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webrip_480p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Twin.Peaks.S03E01E02.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "The.Wheel.of.Time.S01E01-E03.2160p.AMZN.WEB-DL.H.265-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "title": "Rings.of.Power.S01E01E02.2160p.AMZN.WEB-DL.DV.HDR.H.265-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_2160p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Shogun.2024.S01E01E02.1080p.HULU.WEB-DL.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Arcane.S01E01-E03.1080p.NF.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2,
+      3
+    ]
+  },
+  {
+    "title": "The.Witcher.S03E06-08.1080p.NF.WEB-DL.H.264-FLUX.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "webdl_1080p",
+    "expected_season": 3,
+    "expected_episodes": [
+      6,
+      7,
+      8
+    ]
+  },
+  {
+    "title": "Futurama.S06E01E02.1080p.BluRay.x264-DEMAND.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 6,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Gravity.Falls.S02E20E21.1080p.BluRay.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 2,
+    "expected_episodes": [
+      20,
+      21
+    ]
+  },
+  {
+    "title": "Over.the.Garden.Wall.S01E09-E10.1080p.BluRay.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      9,
+      10
+    ]
+  },
+  {
+    "title": "True.Blood.S01E01E02.720p.BluRay.x264-SiNNERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_720p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Dexter.S01E01-02.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "House.M.D.S06E01E02.Broken.1080p.BluRay.x264-ROVERS.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "bluray_1080p",
+    "expected_season": 6,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Supernatural.S01E01-E02.720p.HDTV.x264-LOL.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "hdtv_720p",
+    "expected_season": 1,
+    "expected_episodes": [
+      1,
+      2
+    ]
+  },
+  {
+    "title": "Buffy.2x21-22.Becoming.DVDRip.x264-GRP.mkv",
+    "expected_kind": "standard",
+    "expected_quality": "dvd",
+    "expected_season": 2,
+    "expected_episodes": [
+      21,
+      22
+    ]
+  },
+  {
+    "title": "The.Daily.Show.2026.11.15.1080p.WEB.h264-EDITH.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-15"
+  },
+  {
+    "title": "The.Late.Show.with.Stephen.Colbert.2026-11-14.720p.HDTV.x264-SYNCOPY.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_720p",
+    "expected_air_date": "2026-11-14"
+  },
+  {
+    "title": "Last.Week.Tonight.2026.11.10.1080p.MAX.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-10"
+  },
+  {
+    "title": "Late.Night.with.Seth.Meyers.2026.11.12.720p.WEB.h264-BAE.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_720p",
+    "expected_air_date": "2026-11-12"
+  },
+  {
+    "title": "Jimmy.Kimmel.Live.2026-10-31.1080p.HDTV.H264-MTB.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_1080p",
+    "expected_air_date": "2026-10-31"
+  },
+  {
+    "title": "The.Tonight.Show.2026.11.01.720p.WEBRip.x264-BAE.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webrip_720p",
+    "expected_air_date": "2026-11-01"
+  },
+  {
+    "title": "Jeopardy.2026.11.18.720p.HDTV.x264-SYNCOPY.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_720p",
+    "expected_air_date": "2026-11-18"
+  },
+  {
+    "title": "Wheel.of.Fortune.2026-11-19.1080p.HDTV.x264-MTB.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_1080p",
+    "expected_air_date": "2026-11-19"
+  },
+  {
+    "title": "PBS.NewsHour.2026.11.20.1080p.WEB-DL.AAC2.0.H.264-BTN.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-20"
+  },
+  {
+    "title": "60.Minutes.2026-11-16.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-16"
+  },
+  {
+    "title": "Good.Mythical.Morning.2026.11.17.1080p.WEBRip.x264-YT.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webrip_1080p",
+    "expected_air_date": "2026-11-17"
+  },
+  {
+    "title": "The.Graham.Norton.Show.2026.11.13.1080p.HDTV.H264-DARKFLiX.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_1080p",
+    "expected_air_date": "2026-11-13"
+  },
+  {
+    "title": "Conan.2021.06.24.720p.HDTV.x264-LOL.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_720p",
+    "expected_air_date": "2021-06-24"
+  },
+  {
+    "title": "Real.Time.with.Bill.Maher.2026.11.06.1080p.HMAX.WEB-DL.H.264-NTb.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-06"
+  },
+  {
+    "title": "Watch.What.Happens.Live.2026-11-05.720p.WEB-DL.x264-BAE.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_720p",
+    "expected_air_date": "2026-11-05"
+  },
+  {
+    "title": "The.View.2026.11.04.SDTV.x264-LOL.mp4",
+    "expected_kind": "daily",
+    "expected_quality": "sdtv",
+    "expected_air_date": "2026-11-04"
+  },
+  {
+    "title": "Today.Show.2026.11.03.480p.WEBRip.x264-RMTeam.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webrip_480p",
+    "expected_air_date": "2026-11-03"
+  },
+  {
+    "title": "BBC.Newsnight.2026-11-02.720p.HDTV.H264-MTB.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_720p",
+    "expected_air_date": "2026-11-02"
+  },
+  {
+    "title": "Countdown.2026.10.29.720p.WEB-DL.x264-DARKFLiX.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_720p",
+    "expected_air_date": "2026-10-29"
+  },
+  {
+    "title": "Coronation.Street.2026.10.28.1080p.WEB-DL.H.264-DARKFLiX.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-10-28"
+  },
+  {
+    "title": "EastEnders.2026-10-27.720p.HDTV.x264-MTB.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_720p",
+    "expected_air_date": "2026-10-27"
+  },
+  {
+    "title": "WWE.Monday.Night.Raw.2026.11.09.1080p.NF.WEB-DL.H.264-FLUX.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-09"
+  },
+  {
+    "title": "AEW.Dynamite.2026.11.11.1080p.WEB-DL.H.264-NTb.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-11"
+  },
+  {
+    "title": "NBA.on.TNT.2026.11.12.1080p.HDTV.x264-SPORT.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_1080p",
+    "expected_air_date": "2026-11-12"
+  },
+  {
+    "title": "Match.of.the.Day.2026.11.14.1080p.HDTV.H264-DARKFLiX.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_1080p",
+    "expected_air_date": "2026-11-14"
+  },
+  {
+    "title": "Formula.1.Highlights.2026-11-15.2160p.HDTV.HEVC-F1GRP.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "hdtv_2160p",
+    "expected_air_date": "2026-11-15"
+  },
+  {
+    "title": "The.Daily.Briefing.2026 11 21.1080p.WEB-DL.x264-GRP.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-21"
+  },
+  {
+    "title": "Nightline.2026.11.22.480p.WEB-DL.H.264-BAE.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_480p",
+    "expected_air_date": "2026-11-22"
+  },
+  {
+    "title": "Democracy.Now.2026-11-23.1080p.WEBRip.x264-DN.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webrip_1080p",
+    "expected_air_date": "2026-11-23"
+  },
+  {
+    "title": "Late.Show.2026.11.24.PROPER.1080p.WEB-DL.H.264-NTb.mkv",
+    "expected_kind": "daily",
+    "expected_quality": "webdl_1080p",
+    "expected_air_date": "2026-11-24"
+  },
+  {
+    "title": "[SubsPlease] Frieren - Beyond Journey's End - 42 (1080p) [A1B2C3D4].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      42
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Sousou no Frieren - 01 [1080p][Multiple Subtitle][10bit].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      1
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "[Judas] Attack on Titan - 087 [1080p][HEVC x265 10bit][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      87
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[EMBER] Jujutsu Kaisen - 047 [1080p][HEVC][Dual Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      47
+    ],
+    "subgroup": "EMBER",
+    "dual_audio": true
+  },
+  {
+    "title": "[HorribleSubs] One Piece - 1085 [1080p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      1085
+    ],
+    "subgroup": "HorribleSubs"
+  },
+  {
+    "title": "[SubsPlease] One Piece - 1122 (720p) [DEAD1234].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_720p",
+    "expected_absolute": [
+      1122
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Commie] Steins;Gate - 24v2 [BD 1080p FLAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      24
+    ],
+    "subgroup": "Commie"
+  },
+  {
+    "title": "[MTBB] Demon Slayer - 055 [1080p][CR WEB-DL][x264].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      55
+    ],
+    "subgroup": "MTBB"
+  },
+  {
+    "title": "[ASW] Solo Leveling - 12 [1080p HEVC x265 10Bit][AAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      12
+    ],
+    "subgroup": "ASW"
+  },
+  {
+    "title": "[VARYG] Chainsaw Man - 01 [1080p][CR WEB-DL][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      1
+    ],
+    "subgroup": "VARYG",
+    "dual_audio": true
+  },
+  {
+    "title": "[SubsPlease] Dandadan - 07 (1080p) [9F8E7D6C].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      7
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Vinland Saga - 48 [1080p][HEVC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      48
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "[GJM] Kaguya-sama - 37 [BD 1080p FLAC 10bit].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      37
+    ],
+    "subgroup": "GJM"
+  },
+  {
+    "title": "[Coalgirls] Cowboy Bebop - 26 [1080p BluRay FLAC Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      26
+    ],
+    "subgroup": "Coalgirls",
+    "dual_audio": true
+  },
+  {
+    "title": "[Doki] Fullmetal Alchemist Brotherhood - 64 [1080p BD x264 FLAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      64
+    ],
+    "subgroup": "Doki"
+  },
+  {
+    "title": "[SubsPlease] Apothecary Diaries - 24 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      24
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[SubsPlease] Delicious in Dungeon - 24 (1080p) [11223344].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      24
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Judas] Spy x Family - 037 [1080p][HEVC x265][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      37
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[EMBER] Mob Psycho 100 - 037 [1080p][BD][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      37
+    ],
+    "subgroup": "EMBER",
+    "dual_audio": true
+  },
+  {
+    "title": "[SubsPlease] Bleach - Thousand-Year Blood War - 32 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      32
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Haikyuu!! - 85 [1080p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      85
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "[SubsPlease] Oshi no Ko - 24 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      24
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[SubsPlease] Mushoku Tensei - 48v2 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      48
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Judas] Hunter x Hunter - 148 [1080p][BluRay][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      148
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[SubsPlease] ReZero - 55 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      55
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Dr. Stone - 57 [720p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_720p",
+    "expected_absolute": [
+      57
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "[SubsPlease] My Hero Academia - 159 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      159
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[EMBER] Naruto Shippuden - 500 [1080p][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      500
+    ],
+    "subgroup": "EMBER",
+    "dual_audio": true
+  },
+  {
+    "title": "[MTBB] Bocchi the Rock! - 12 [BD 1080p FLAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      12
+    ],
+    "subgroup": "MTBB"
+  },
+  {
+    "title": "[SubsPlease] Frieren - 01-04 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Judas] Demon Slayer - 042-043 [1080p][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      42,
+      43
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[EMBER] Cyberpunk Edgerunners - 01-10 [1080p][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "subgroup": "EMBER",
+    "dual_audio": true
+  },
+  {
+    "title": "[Coalgirls] Neon Genesis Evangelion - 01-26 [1080p BluRay FLAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26
+    ],
+    "subgroup": "Coalgirls"
+  },
+  {
+    "title": "[SubsPlease] Blue Lock - 36 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      36
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[SubsPlease] Kaiju No. 8 - 12 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      12
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Shangri-La Frontier - 30 [1080p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      30
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "[Judas] Code Geass - 50 [1080p][BluRay][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      50
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[Doki] Death Note - 37 [BD 1080p x264 FLAC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "bluray_1080p",
+    "expected_absolute": [
+      37
+    ],
+    "subgroup": "Doki"
+  },
+  {
+    "title": "[SubsPlease] Konosuba - 31 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      31
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[ASW] Overlord - 52 [1080p HEVC].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      52
+    ],
+    "subgroup": "ASW"
+  },
+  {
+    "title": "[VARYG] Chainsaw Man - EP12 [1080p][WEB-DL].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      12
+    ],
+    "subgroup": "VARYG"
+  },
+  {
+    "title": "[SubsPlease] Spy x Family - Episode 25 [1080p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      25
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Judas] Monster - 074 [480p][DVDRip][Dual-Audio].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "dvd",
+    "expected_absolute": [
+      74
+    ],
+    "subgroup": "Judas",
+    "dual_audio": true
+  },
+  {
+    "title": "[SubsPlease] Dragon Ball Daima - 08 (1080p).mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      8
+    ],
+    "subgroup": "SubsPlease"
+  },
+  {
+    "title": "[Erai-raws] Tower of God - 32 [1080p].mkv",
+    "expected_kind": "anime",
+    "expected_quality": "webdl_1080p",
+    "expected_absolute": [
+      32
+    ],
+    "subgroup": "Erai-raws"
+  },
+  {
+    "title": "The.Expanse.S02.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      2
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Severance.S01.2160p.ATVP.WEB-DL.DDP5.1.Atmos.DV.H.265-FLUX",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_2160p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Breaking.Bad.S04.1080p.BluRay.x264-ROVERS",
+    "expected_kind": "season_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Game.of.Thrones.S03.2160p.UHD.BluRay.REMUX.HDR.HEVC-FGT",
+    "expected_kind": "season_pack",
+    "expected_quality": "remux_2160p",
+    "expected_seasons": [
+      3
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Wire.S01.1080p.BluRay.REMUX.AVC.DTS-HD.MA-EPSiLON",
+    "expected_kind": "season_pack",
+    "expected_quality": "remux_1080p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Succession.S04.1080p.MAX.WEB-DL.DDP5.1.H.264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Andor.S01.2160p.DSNP.WEB-DL.DV.HDR.H.265-FLUX",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_2160p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Silo.S01.1080p.WEBRip.x265-RARBG",
+    "expected_kind": "season_pack",
+    "expected_quality": "webrip_1080p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Bear.S02.1080p.HULU.WEB-DL.DDP5.1.H.264-FLUX",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      2
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Shogun.2024.S01.2160p.HULU.WEB-DL.HDR.H.265-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_2160p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Fallout.2024.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Chernobyl.Season.01.Complete.1080p.BluRay.x265-QxR",
+    "expected_kind": "season_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Sopranos.Season.2.1080p.BluRay.x264-ROVERS",
+    "expected_kind": "season_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      2
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Dark.Season.03.Complete.1080p.NF.WEB-DL.x264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      3
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Better.Call.Saul.S06.1080p.BluRay.x264-DEMAND",
+    "expected_kind": "season_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      6
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Ted.Lasso.S03.1080p.ATVP.WEB-DL.DDP5.1.H.264-FLUX",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      3
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Arcane.S01.1080p.NF.WEB-DL.DDP5.1.H.264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      1
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Mandalorian.S02.2160p.UHD.BluRay.x265.HDR-CtrlHD",
+    "expected_kind": "season_pack",
+    "expected_quality": "bluray_2160p",
+    "expected_seasons": [
+      2
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Fargo.S05.720p.AMZN.WEB-DL.H.264-NTb",
+    "expected_kind": "season_pack",
+    "expected_quality": "webdl_720p",
+    "expected_seasons": [
+      5
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Seinfeld.S04.DVDRip.x264-GRP",
+    "expected_kind": "season_pack",
+    "expected_quality": "dvd",
+    "expected_seasons": [
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Expanse.S01-S06.Complete.1080p.BluRay.x265-QxR",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Breaking.Bad.S01-S05.Complete.1080p.BluRay.x264-ROVERS",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Wire.S01-S05.1080p.BluRay.REMUX.AVC-EPSiLON",
+    "expected_kind": "series_pack",
+    "expected_quality": "remux_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Game.of.Thrones.S01-S08.2160p.UHD.BluRay.x265.HDR-CtrlHD",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_2160p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Sopranos.S01-S06.1080p.BluRay.x265-QxR",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Better.Call.Saul.S01-S06.1080p.NF.WEB-DL.x264-NTb",
+    "expected_kind": "series_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Succession.S01-S04.1080p.MAX.WEB-DL.DDP5.1.H.264-FLUX",
+    "expected_kind": "series_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Mr.Robot.S01-S04.1080p.BluRay.x264-DEMAND",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Dark.S01-S03.Complete.1080p.NF.WEB-DL.x265-NTb",
+    "expected_kind": "series_pack",
+    "expected_quality": "webdl_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Band.of.Brothers.Complete.Series.1080p.BluRay.REMUX.AVC-FGT",
+    "expected_kind": "series_pack",
+    "expected_quality": "remux_1080p",
+    "expected_seasons": [],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Firefly.Complete.Series.1080p.BluRay.x264-SHORTBREHD",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Avatar.The.Last.Airbender.Complete.Series.1080p.BluRay.x265-QxR",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Battlestar.Galactica.2004.Seasons.1-4.1080p.BluRay.x264-ROVERS",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "Star.Trek.TNG.S01-S07.1080p.BluRay.x265-QxR",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "expected_season_pack": true
+  },
+  {
+    "title": "The.Office.US.S01-S09.1080p.BluRay.x265-QxR",
+    "expected_kind": "series_pack",
+    "expected_quality": "bluray_1080p",
+    "expected_seasons": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "expected_season_pack": true
+  }
+]

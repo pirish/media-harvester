@@ -1,0 +1,739 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester — TV Series Media Module API
+  version: 1.0.0
+  description: >
+    Dedicated REST API contract for the TV Series Media Module (`media_type="tv"`),
+    mounted under `/api/v1/tv/*` ONLY when `tv` is enabled in
+    `HARVESTER_ENABLED_MEDIA_TYPES`. Completely unmounted (404) when disabled.
+paths:
+  /api/v1/tv/lookup:
+    get:
+      operationId: tv_lookup
+      summary: Search TVDB v4 / TMDB TV for television and anime series
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Matching series lookup results
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TvLookupItem" }
+        "503":
+          description: No enabled TV metadata provider available
+
+  /api/v1/tv/series:
+    get:
+      operationId: tv_list_series
+      summary: List tracked TV series with completion statistics, filtering, and sorting
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/SeriesStatus" }
+        - name: series_type
+          in: query
+          schema: { $ref: "#/components/schemas/SeriesType" }
+        - name: monitored
+          in: query
+          schema: { type: boolean }
+        - name: network
+          in: query
+          schema: { type: string }
+        - name: quality_profile_id
+          in: query
+          schema: { type: string }
+        - name: root_folder_id
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string }
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [sort_title, year, added_at, status, size_bytes, percent_complete]
+            default: sort_title
+        - name: sort_dir
+          in: query
+          schema: { type: string, enum: [asc, desc], default: asc }
+      responses:
+        "200":
+          description: Filtered series list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SeriesSummary" }
+    post:
+      operationId: tv_add_series
+      summary: Add a TV series with Monitoring Policy, Series Type, and optional Search on Add
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesCreateRequest" }
+      responses:
+        "201":
+          description: Created series with seasons & episodes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+        "409":
+          description: Series already tracked (deduplicated by tvdb_id/tmdb_id/imdb_id)
+
+  /api/v1/tv/series/bulk-edit:
+    post:
+      operationId: tv_bulk_edit_series
+      summary: Atomically edit multiple series (Quality Profile, Root Folder with opt-in move, Monitoring, Season Folders, Series Type, Tags)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesBulkEditRequest" }
+      responses:
+        "200":
+          description: Bulk edit result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesBulkActionResponse" }
+
+  /api/v1/tv/series/bulk-delete:
+    post:
+      operationId: tv_bulk_delete_series
+      summary: Atomically remove multiple series (opt-in file deletion)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesBulkDeleteRequest" }
+      responses:
+        "200":
+          description: Bulk delete result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesBulkActionResponse" }
+
+  /api/v1/tv/series/{series_id}:
+    get:
+      operationId: tv_get_series
+      summary: Get full Series detail including collapsible Seasons, Episodes, Episode Files, and Scene Mappings
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Series detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+        "404":
+          description: Series not found
+    put:
+      operationId: tv_update_series
+      summary: Update Series settings (monitored, monitor_new_seasons, series_type, season_folder, profile, root folder with opt-in move, tags)
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeriesUpdateRequest" }
+      responses:
+        "200":
+          description: Updated series
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+    delete:
+      operationId: tv_delete_series
+      summary: Remove Series tracking record (opt-in deletion of tracked episode files on disk)
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: delete_files
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "204":
+          description: Deleted
+
+  /api/v1/tv/series/{series_id}/refresh:
+    post:
+      operationId: tv_refresh_series
+      summary: Refresh Series seasons, episodes, air dates, status & cached artwork (honoring monitor_new_seasons)
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Refreshed series detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+
+  /api/v1/tv/series/{series_id}/seasons/{season_number}/monitor:
+    put:
+      operationId: tv_toggle_season_monitor
+      summary: Toggle monitoring for an entire Season and its Episodes
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: season_number
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monitored]
+              properties:
+                monitored: { type: boolean }
+      responses:
+        "200":
+          description: Updated series detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeriesDetail" }
+
+  /api/v1/tv/episodes/{episode_id}/monitor:
+    put:
+      operationId: tv_toggle_episode_monitor
+      summary: Toggle monitoring for an individual Episode
+      parameters:
+        - name: episode_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monitored]
+              properties:
+                monitored: { type: boolean }
+      responses:
+        "200":
+          description: Updated episode
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EpisodeDTO" }
+
+  /api/v1/tv/episode-files/{episode_file_id}:
+    delete:
+      operationId: tv_delete_episode_file
+      summary: Remove an Episode File record (opt-in disk deletion honoring TV recycle bin)
+      parameters:
+        - name: episode_file_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: delete_file
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "204":
+          description: Removed
+
+  /api/v1/tv/series/{series_id}/scene-mappings:
+    get:
+      operationId: tv_list_scene_mappings
+      summary: List per-series Scene Numbering Mappings
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Scene mappings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SceneMappingDTO" }
+    post:
+      operationId: tv_create_scene_mapping
+      summary: Add a Scene Numbering Mapping override for a Series
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SceneMappingCreateRequest" }
+      responses:
+        "201":
+          description: Created mapping
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SceneMappingDTO" }
+
+  /api/v1/tv/series/{series_id}/scene-mappings/{mapping_id}:
+    delete:
+      operationId: tv_delete_scene_mapping
+      summary: Delete a Scene Numbering Mapping
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: mapping_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Deleted
+
+  /api/v1/tv/series/{series_id}/search:
+    post:
+      operationId: tv_search_series
+      summary: Trigger Automatic Search for a Series (or a specific Season when season_number is passed)
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: season_number
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Automatic search result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvAutoSearchResult" }
+
+  /api/v1/tv/episodes/{episode_id}/search:
+    post:
+      operationId: tv_search_episode
+      summary: Trigger Automatic Search for a single Episode
+      parameters:
+        - name: episode_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Automatic search result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvAutoSearchResult" }
+
+  /api/v1/tv/series/{series_id}/interactive-search:
+    get:
+      operationId: tv_interactive_search
+      summary: Interactive indexer search at Series, Season, or Episode scope with evaluated quality, season-pack/multi-ep info, and CF scores
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: season_number
+          in: query
+          schema: { type: integer }
+        - name: episode_id
+          in: query
+          schema: { type: string }
+        - name: bypass_cache
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Evaluated TV release candidates
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvInteractiveSearchResponse" }
+
+  /api/v1/tv/series/{series_id}/grab:
+    post:
+      operationId: tv_grab_release
+      summary: Delegate selected TV release (episode, multi-episode, or season pack) to external download client under harvester-tv
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvGrabRequest" }
+      responses:
+        "201":
+          description: Queued tracked download
+          content:
+            application/json:
+              schema: { type: object }
+
+  /api/v1/tv/series/{series_id}/rename-preview:
+    get:
+      operationId: tv_rename_preview
+      summary: Dry-run Organize/Rename preview for a Series (optionally filtered to one Season)
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: season_number
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Proposed old-to-new episode file paths
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TvRenamePreviewItem" }
+
+  /api/v1/tv/series/{series_id}/rename:
+    post:
+      operationId: tv_rename_apply
+      summary: Execute Organize/Rename across Series or Season episode files
+      parameters:
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: season_number
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Rename summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvRenameApplyResponse" }
+
+  /api/v1/tv/wanted/missing:
+    get:
+      operationId: tv_wanted_missing
+      summary: List monitored aired episodes missing an Episode File
+      responses:
+        "200":
+          description: Missing episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WantedEpisodeItem" }
+
+  /api/v1/tv/wanted/cutoff-unmet:
+    get:
+      operationId: tv_wanted_cutoff_unmet
+      summary: List monitored episodes whose current Episode File is below Quality Profile cutoff
+      responses:
+        "200":
+          description: Cutoff-unmet episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WantedEpisodeItem" }
+
+  /api/v1/tv/wanted/search:
+    post:
+      operationId: tv_wanted_batch_search
+      summary: Run rate-limit-aware batch automatic search for selected or all eligible Wanted episodes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvWantedBatchSearchRequest" }
+      responses:
+        "200":
+          description: Batch search summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvWantedBatchSearchResponse" }
+
+  /api/v1/tv/calendar:
+    get:
+      operationId: tv_calendar
+      summary: List upcoming/recent Episode air dates with premiere/finale indicators and status
+      parameters:
+        - name: start
+          in: query
+          schema: { type: string, format: date }
+        - name: end
+          in: query
+          schema: { type: string, format: date }
+        - name: include_unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+        - name: premieres_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: finales_only
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Calendar episode events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TvCalendarEvent" }
+
+  /api/v1/tv/calendar.ics:
+    get:
+      operationId: tv_calendar_ics
+      summary: Read-only iCalendar (.ics) feed (session/header auth OR redacted ?apikey=)
+      parameters:
+        - name: past_days
+          in: query
+          schema: { type: integer, default: 7, minimum: 0, maximum: 365 }
+        - name: future_days
+          in: query
+          schema: { type: integer, default: 30, minimum: 1, maximum: 730 }
+        - name: include_unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+        - name: premieres_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: finales_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: apikey
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: RFC 5545 text/calendar payload
+          content:
+            text/calendar:
+              schema: { type: string }
+
+  /api/v1/tv/import-scan:
+    post:
+      operationId: tv_library_import_scan
+      summary: Step 1 (Read-Only) — Scan a TV Root Folder and preview discovered series & episode files
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvLibraryScanRequest" }
+      responses:
+        "200":
+          description: Read-only scan preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvLibraryScanResponse" }
+
+  /api/v1/tv/import-commit:
+    post:
+      operationId: tv_library_import_commit
+      summary: Step 2 — Register selected scanned series & episode files in DB leaving disk files untouched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvLibraryCommitRequest" }
+      responses:
+        "201":
+          description: Commit result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvLibraryCommitResponse" }
+
+  /api/v1/tv/manual-import:
+    post:
+      operationId: tv_manual_import
+      summary: Manually map and import unmatched episode video file(s) from a paused download or folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvManualImportRequest" }
+      responses:
+        "200":
+          description: Manual import result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvManualImportResponse" }
+
+  /api/v1/tv/root-folders:
+    get:
+      operationId: tv_list_root_folders
+      summary: List TV Root Folders with accessibility & free-space reporting
+      responses:
+        "200":
+          description: Root folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TvRootFolderResponse" }
+    post:
+      operationId: tv_create_root_folder
+      summary: Add a TV Root Folder (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvRootFolderCreateRequest" }
+      responses:
+        "201":
+          description: Created root folder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvRootFolderResponse" }
+
+  /api/v1/tv/root-folders/{root_folder_id}:
+    delete:
+      operationId: tv_delete_root_folder
+      summary: Remove an unused TV Root Folder (admin only)
+      parameters:
+        - name: root_folder_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Removed
+        "409":
+          description: Root folder in use
+
+  /api/v1/tv/preferences:
+    get:
+      operationId: tv_get_preferences
+      summary: Get isolated TV naming, season-pack, disk-sync, subtitle & category preferences
+      responses:
+        "200":
+          description: TV preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvPreferencesResponse" }
+    put:
+      operationId: tv_update_preferences
+      summary: Update isolated TV preferences (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvPreferencesUpdateRequest" }
+      responses:
+        "200":
+          description: Updated TV preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvPreferencesResponse" }
+
+  /api/v1/tv/preferences/naming-preview:
+    post:
+      operationId: tv_naming_preview
+      summary: Live dry-run preview for Standard (single + multi-episode), Daily, Anime, Series Folder, Season Folder & Specials Folder templates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TvNamingPreviewRequest" }
+      responses:
+        "200":
+          description: Formatted path previews across all 3 series types
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TvNamingPreviewResponse" }
+
+  /api/v1/tv/artwork/{kind}/{series_id}:
+    get:
+      operationId: tv_get_artwork
+      summary: Serve internally cached series poster, banner, or fanart from <data_dir>/media_cover/tv/
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [poster, banner, fanart] }
+        - name: series_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Cached image bytes
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404":
+          description: Cached artwork not found
+
+components:
+  schemas:
+    SeriesType:
+      type: string
+      enum: [standard, daily, anime]
+    SeriesStatus:
+      type: string
+      enum: [continuing, ended, upcoming]
+    MonitoringPolicy:
+      type: string
+      enum: [all, future, missing, existing, first_season, latest_season, pilot_only, none]
+    MonitorNewSeasonsPolicy:
+      type: string
+      enum: [all, none]
+    MultiEpisodeStyle:
+      type: string
+      enum: [extend, duplicate, repeat, scene, range]
+    TvLookupItem: { type: object }
+    SeriesSummary: { type: object }
+    SeriesDetail: { type: object }
+    SeriesCreateRequest: { type: object }
+    SeriesUpdateRequest: { type: object }
+    SeriesBulkEditRequest: { type: object }
+    SeriesBulkDeleteRequest: { type: object }
+    SeriesBulkActionResponse: { type: object }
+    EpisodeDTO: { type: object }
+    SceneMappingDTO: { type: object }
+    SceneMappingCreateRequest: { type: object }
+    TvAutoSearchResult: { type: object }
+    TvInteractiveSearchResponse: { type: object }
+    TvGrabRequest: { type: object }
+    TvRenamePreviewItem: { type: object }
+    TvRenameApplyResponse: { type: object }
+    WantedEpisodeItem: { type: object }
+    TvWantedBatchSearchRequest: { type: object }
+    TvWantedBatchSearchResponse: { type: object }
+    TvCalendarEvent: { type: object }
+    TvLibraryScanRequest: { type: object }
+    TvLibraryScanResponse: { type: object }
+    TvLibraryCommitRequest: { type: object }
+    TvLibraryCommitResponse: { type: object }
+    TvManualImportRequest: { type: object }
+    TvManualImportResponse: { type: object }
+    TvRootFolderCreateRequest: { type: object }
+    TvRootFolderResponse: { type: object }
+    TvPreferencesResponse: { type: object }
+    TvPreferencesUpdateRequest: { type: object }
+    TvNamingPreviewRequest: { type: object }
+    TvNamingPreviewResponse: { type: object }

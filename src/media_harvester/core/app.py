@@ -308,6 +308,40 @@ def create_app(
 
         download_service.register_fallback_search_listener(_on_audiobooks_failed_download)
 
+    tv_service: Any = None
+    tv_health: Any = None
+    if module_registry.is_enabled("tv"):
+        from media_harvester.media.tv.health import TvHealthCheck
+        from media_harvester.media.tv.parser import TvMediaParser
+        from media_harvester.media.tv.service import TvService
+        from media_harvester.media.tv.strategy import TvImportStrategy
+
+        tv_health = TvHealthCheck(db=db)
+        tv_parser = domain_parsers.get("tv")
+        tv_strategy = domain_strategies.get("tv")
+        tv_service = TvService(
+            config=config,
+            db=db,
+            plugin_service=plugin_service,
+            plugin_guard=plugin_guard,
+            indexer_service=indexer_service,
+            download_service=download_service,
+            decision_service=decision_service,
+            import_service=import_service,
+            event_bus=event_bus,
+            parser=tv_parser if isinstance(tv_parser, TvMediaParser) else None,
+            strategy=tv_strategy if isinstance(tv_strategy, TvImportStrategy) else None,
+            health_check=tv_health,
+        )
+        import_service.register_domain_importer("tv", tv_service.import_completed_download)
+
+        async def _on_tv_failed_download(mt: MediaType, failed: TrackedDownloadDTO) -> None:
+            if mt == "tv":
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await tv_service.handle_failed_download_fallback(mt, failed, transport=transport)
+
+        download_service.register_fallback_search_listener(_on_tv_failed_download)
+
     health_service = HealthService(
         db=db,
         event_bus=event_bus,
@@ -328,6 +362,8 @@ def create_app(
         health_service.register(MoviesHealthCheck(db=db))
     if audiobooks_health is not None:
         health_service.register(audiobooks_health)
+    if tv_health is not None:
+        health_service.register(tv_health)
     for module in module_registry.all_modules():
         for check in module.get_health_checks():
             health_service.register(check)
@@ -410,6 +446,10 @@ def create_app(
                         and sync_result.new_candidates
                     ):
                         await audiobooks_service.process_rss_candidates(
+                            sync_result.new_candidates, transport=transport
+                        )
+                    if mt == "tv" and tv_service is not None and sync_result.new_candidates:
+                        await tv_service.process_rss_candidates(
                             sync_result.new_candidates, transport=transport
                         )
 
@@ -537,6 +577,40 @@ def create_app(
                 )
             )
 
+        if tv_service is not None:
+
+            async def _run_tv_metadata_refresh() -> None:
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await tv_service.run_metadata_refresh(transport=transport)
+
+            async def _run_tv_disk_sync() -> None:
+                await tv_service.run_disk_sync()
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="tv.metadata_refresh",
+                    display_name="TV Series Metadata Refresh",
+                    handler=_run_tv_metadata_refresh,
+                    media_type="tv",
+                    interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="tv.disk_sync",
+                    display_name="TV Series Disk & Library Sync",
+                    handler=_run_tv_disk_sync,
+                    media_type="tv",
+                    interval_seconds=21600,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -603,6 +677,8 @@ def create_app(
         app.state.movies_service = movies_service
     if audiobooks_service is not None:
         app.state.audiobooks_service = audiobooks_service
+    if tv_service is not None:
+        app.state.tv_service = tv_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 
