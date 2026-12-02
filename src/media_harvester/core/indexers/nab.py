@@ -210,12 +210,8 @@ def parse_caps_xml(raw: bytes | str, *, cached_at: datetime | None = None) -> In
                     sub_id = (sub_el.attrib.get("id") or "").strip()
                     sub_name = (sub_el.attrib.get("name") or sub_id).strip()
                     if sub_id:
-                        subcats.append(
-                            IndexerCategory(id=sub_id, name=sub_name, parent_id=cat_id)
-                        )
-                categories.append(
-                    IndexerCategory(id=cat_id, name=cat_name, subcategories=subcats)
-                )
+                        subcats.append(IndexerCategory(id=sub_id, name=sub_name, parent_id=cat_id))
+                categories.append(IndexerCategory(id=cat_id, name=cat_name, subcategories=subcats))
 
     return IndexerCapabilities(
         supports_search=supports_search,
@@ -398,9 +394,7 @@ def parse_feed_xml(
         flags.sort()
 
         effective_guid = guid or download_url or magnet_uri or title
-        raw_attributes: dict[str, Any] = {
-            k: (v[0] if len(v) == 1 else v) for k, v in attrs.items()
-        }
+        raw_attributes: dict[str, Any] = {k: (v[0] if len(v) == 1 else v) for k, v in attrs.items()}
 
         candidates.append(
             ReleaseCandidate(
@@ -511,6 +505,13 @@ def select_nab_query_params(
     elif media_type == "music" and caps.supports_music_search:
         supported = set(caps.supported_params.get("music", ["q"]))
         mode = "music"
+        mb_val = ext.get("musicbrainz_release_group") or ext.get("musicbrainz")
+        if mb_val and "mbid" in supported:
+            params["mbid"] = mb_val
+            used_structured = True
+        elif mb_val and "musicbrainz" in supported:
+            params["musicbrainz"] = mb_val
+            used_structured = True
         if query.artist and "artist" in supported:
             params["artist"] = query.artist.strip()
             used_structured = True

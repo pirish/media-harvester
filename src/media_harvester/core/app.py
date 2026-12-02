@@ -297,9 +297,7 @@ def create_app(
             "audiobooks", audiobooks_service.import_completed_download
         )
 
-        async def _on_audiobooks_failed_download(
-            mt: MediaType, failed: TrackedDownloadDTO
-        ) -> None:
+        async def _on_audiobooks_failed_download(mt: MediaType, failed: TrackedDownloadDTO) -> None:
             if mt == "audiobooks":
                 transport = getattr(app.state, "plugin_http_transport", None)
                 await audiobooks_service.handle_failed_download_fallback(
@@ -342,6 +340,40 @@ def create_app(
 
         download_service.register_fallback_search_listener(_on_tv_failed_download)
 
+    music_service: Any = None
+    music_health: Any = None
+    if module_registry.is_enabled("music"):
+        from media_harvester.media.music.health import MusicHealthCheck
+        from media_harvester.media.music.parser import MusicMediaParser
+        from media_harvester.media.music.service import MusicService
+        from media_harvester.media.music.strategy import MusicImportStrategy
+
+        music_health = MusicHealthCheck(db=db)
+        music_parser = domain_parsers.get("music")
+        music_strategy = domain_strategies.get("music")
+        music_service = MusicService(
+            config=config,
+            db=db,
+            plugin_service=plugin_service,
+            plugin_guard=plugin_guard,
+            indexer_service=indexer_service,
+            download_service=download_service,
+            decision_service=decision_service,
+            import_service=import_service,
+            event_bus=event_bus,
+            parser=music_parser if isinstance(music_parser, MusicMediaParser) else None,
+            strategy=music_strategy if isinstance(music_strategy, MusicImportStrategy) else None,
+            health_check=music_health,
+        )
+        import_service.register_domain_importer("music", music_service.import_completed_download)
+
+        async def _on_music_failed_download(mt: MediaType, failed: TrackedDownloadDTO) -> None:
+            if mt == "music":
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await music_service.handle_failed_download_fallback(mt, failed, transport=transport)
+
+        download_service.register_fallback_search_listener(_on_music_failed_download)
+
     health_service = HealthService(
         db=db,
         event_bus=event_bus,
@@ -364,6 +396,8 @@ def create_app(
         health_service.register(audiobooks_health)
     if tv_health is not None:
         health_service.register(tv_health)
+    if music_health is not None:
+        health_service.register(music_health)
     for module in module_registry.all_modules():
         for check in module.get_health_checks():
             health_service.register(check)
@@ -386,6 +420,8 @@ def create_app(
                 mt = module.descriptor.media_type
                 await decision_service.seed_defaults_for_media_type(session, mt)
                 await import_service.seed_defaults_for_media_type(session, mt)
+            if music_service is not None:
+                await music_service.seed_defaults(session)
 
         # Register core scheduled tasks
         async def _run_health_task() -> None:
@@ -429,14 +465,8 @@ def create_app(
             def _make_rss_handler(mt: MediaType) -> Callable[[], Awaitable[None]]:
                 async def _run_rss_sync() -> None:
                     transport = getattr(app.state, "plugin_http_transport", None)
-                    sync_result = await indexer_rss_service.sync_media_type(
-                        mt, transport=transport
-                    )
-                    if (
-                        mt == "movies"
-                        and movies_service is not None
-                        and sync_result.new_candidates
-                    ):
+                    sync_result = await indexer_rss_service.sync_media_type(mt, transport=transport)
+                    if mt == "movies" and movies_service is not None and sync_result.new_candidates:
                         await movies_service.process_rss_candidates(
                             sync_result.new_candidates, transport=transport
                         )
@@ -450,6 +480,10 @@ def create_app(
                         )
                     if mt == "tv" and tv_service is not None and sync_result.new_candidates:
                         await tv_service.process_rss_candidates(
+                            sync_result.new_candidates, transport=transport
+                        )
+                    if mt == "music" and music_service is not None and sync_result.new_candidates:
+                        await music_service.process_rss_candidates(
                             sync_result.new_candidates, transport=transport
                         )
 
@@ -611,6 +645,40 @@ def create_app(
                 )
             )
 
+        if music_service is not None:
+
+            async def _run_music_metadata_refresh() -> None:
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await music_service.run_metadata_refresh(transport=transport)
+
+            async def _run_music_disk_sync() -> None:
+                await music_service.run_disk_sync()
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="music.metadata_refresh",
+                    display_name="Music Metadata Refresh",
+                    handler=_run_music_metadata_refresh,
+                    media_type="music",
+                    interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="music.disk_sync",
+                    display_name="Music Disk & Library Sync",
+                    handler=_run_music_disk_sync,
+                    media_type="music",
+                    interval_seconds=21600,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -679,6 +747,8 @@ def create_app(
         app.state.audiobooks_service = audiobooks_service
     if tv_service is not None:
         app.state.tv_service = tv_service
+    if music_service is not None:
+        app.state.music_service = music_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 

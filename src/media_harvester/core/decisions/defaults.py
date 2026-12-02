@@ -136,9 +136,16 @@ STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
     ),
     "music": (
         QualityDefSeed("mp3_192", "MP3-192", 10, "mb_per_minute", 45.0, 0.8, 1.4, 2.5),
-        QualityDefSeed("mp3_320", "MP3-320", 20, "mb_per_minute", 45.0, 1.5, 2.4, 4.5),
-        QualityDefSeed("flac_16bit", "FLAC", 30, "mb_per_minute", 45.0, 4.0, 8.0, 18.0),
-        QualityDefSeed("flac_24bit", "FLAC-24bit", 40, "mb_per_minute", 45.0, 8.0, 22.0, 0.0),
+        QualityDefSeed("ogg_vorbis", "OGG-Vorbis", 15, "mb_per_minute", 45.0, 0.8, 1.6, 3.0),
+        QualityDefSeed("mp3_v2", "MP3-V2", 20, "mb_per_minute", 45.0, 0.9, 1.5, 2.8),
+        QualityDefSeed("aac_256", "AAC-256", 25, "mb_per_minute", 45.0, 1.2, 1.9, 3.2),
+        QualityDefSeed("mp3_v0", "MP3-V0", 30, "mb_per_minute", 45.0, 1.2, 1.9, 3.5),
+        QualityDefSeed("mp3_320", "MP3-320", 40, "mb_per_minute", 45.0, 1.5, 2.4, 4.5),
+        QualityDefSeed("flac_16bit", "FLAC", 50, "mb_per_minute", 45.0, 4.0, 8.0, 18.0),
+        QualityDefSeed("alac", "ALAC", 55, "mb_per_minute", 45.0, 4.0, 8.5, 19.0),
+        QualityDefSeed("ape", "APE", 60, "mb_per_minute", 45.0, 4.0, 8.0, 18.0),
+        QualityDefSeed("wav", "WAV", 65, "mb_per_minute", 45.0, 8.0, 10.6, 25.0),
+        QualityDefSeed("flac_24bit", "FLAC-24bit", 70, "mb_per_minute", 45.0, 8.0, 22.0, 0.0),
     ),
     "books": (
         QualityDefSeed("pdf", "PDF", 10, "total_mb", None, 0.1, 15.0, 500.0),
@@ -193,7 +200,7 @@ STARTER_DEFAULT_PROFILE: dict[MediaType, QualityProfileSeed] = {
     "music": QualityProfileSeed(
         name="Lossless",
         cutoff_quality_id="flac_16bit",
-        allowed_quality_ids=("mp3_320", "flac_16bit", "flac_24bit"),
+        allowed_quality_ids=("flac_16bit", "alac", "ape", "wav", "flac_24bit"),
         is_default=True,
     ),
     "books": QualityProfileSeed(
@@ -352,7 +359,40 @@ STARTER_QUALITY_PROFILES: dict[MediaType, tuple[QualityProfileSeed, ...]] = {
             is_default=False,
         ),
     ),
-    "music": (STARTER_DEFAULT_PROFILE["music"],),
+    "music": (
+        STARTER_DEFAULT_PROFILE["music"],
+        QualityProfileSeed(
+            name="Standard MP3",
+            cutoff_quality_id="mp3_320",
+            allowed_quality_ids=(
+                "mp3_192",
+                "ogg_vorbis",
+                "mp3_v2",
+                "aac_256",
+                "mp3_v0",
+                "mp3_320",
+            ),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="Any",
+            cutoff_quality_id="flac_16bit",
+            allowed_quality_ids=(
+                "mp3_192",
+                "ogg_vorbis",
+                "mp3_v2",
+                "aac_256",
+                "mp3_v0",
+                "mp3_320",
+                "flac_16bit",
+                "alac",
+                "ape",
+                "wav",
+                "flac_24bit",
+            ),
+            is_default=False,
+        ),
+    ),
     "books": (STARTER_DEFAULT_PROFILE["books"],),
 }
 
@@ -397,7 +437,18 @@ STARTER_IMPORT_SETTINGS: dict[MediaType, ImportSettingsSeed] = {
         min_free_space_mb=256,
     ),
     "music": ImportSettingsSeed(
-        allowed_extensions=(".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav", ".alac", ".aiff"),
+        allowed_extensions=(
+            ".flac",
+            ".mp3",
+            ".m4a",
+            ".aac",
+            ".ogg",
+            ".opus",
+            ".wav",
+            ".alac",
+            ".ape",
+            ".aiff",
+        ),
         min_free_space_mb=256,
     ),
     "books": ImportSettingsSeed(

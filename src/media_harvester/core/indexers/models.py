@@ -19,7 +19,7 @@ DEFAULT_MEDIA_CATEGORIES: dict[MediaType, list[str]] = {
     "movies": ["2000"],
     "audiobooks": ["3030"],
     "tv": ["5000"],
-    "music": ["3000"],
+    "music": ["3000", "3010", "3040"],
     "books": ["7000", "7020"],
 }
 
