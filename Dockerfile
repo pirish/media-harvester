@@ -20,7 +20,7 @@ WORKDIR /app
 RUN addgroup --system harvester && adduser --system --ingroup harvester harvester \
     && mkdir -p /data && chown harvester:harvester /data
 
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
 COPY src/ ./src/
 COPY --from=frontend-builder /build/frontend/dist ./frontend/dist
 
