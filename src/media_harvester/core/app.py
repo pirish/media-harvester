@@ -268,6 +268,46 @@ def create_app(
 
         download_service.register_fallback_search_listener(_on_movies_failed_download)
 
+    audiobooks_service: Any = None
+    audiobooks_health: Any = None
+    if module_registry.is_enabled("audiobooks"):
+        from media_harvester.media.audiobooks.health import AudiobooksHealthCheck
+        from media_harvester.media.audiobooks.parser import AudiobooksMediaParser
+        from media_harvester.media.audiobooks.service import AudiobooksService
+        from media_harvester.media.audiobooks.strategy import AudiobooksImportStrategy
+
+        audiobooks_health = AudiobooksHealthCheck(db=db)
+        ab_parser = domain_parsers.get("audiobooks")
+        ab_strategy = domain_strategies.get("audiobooks")
+        audiobooks_service = AudiobooksService(
+            config=config,
+            db=db,
+            plugin_service=plugin_service,
+            plugin_guard=plugin_guard,
+            indexer_service=indexer_service,
+            download_service=download_service,
+            decision_service=decision_service,
+            import_service=import_service,
+            event_bus=event_bus,
+            parser=ab_parser if isinstance(ab_parser, AudiobooksMediaParser) else None,
+            strategy=ab_strategy if isinstance(ab_strategy, AudiobooksImportStrategy) else None,
+            health_check=audiobooks_health,
+        )
+        import_service.register_domain_importer(
+            "audiobooks", audiobooks_service.import_completed_download
+        )
+
+        async def _on_audiobooks_failed_download(
+            mt: MediaType, failed: TrackedDownloadDTO
+        ) -> None:
+            if mt == "audiobooks":
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await audiobooks_service.handle_failed_download_fallback(
+                    mt, failed, transport=transport
+                )
+
+        download_service.register_fallback_search_listener(_on_audiobooks_failed_download)
+
     health_service = HealthService(
         db=db,
         event_bus=event_bus,
@@ -286,6 +326,8 @@ def create_app(
         from media_harvester.media.movies.health import MoviesHealthCheck
 
         health_service.register(MoviesHealthCheck(db=db))
+    if audiobooks_health is not None:
+        health_service.register(audiobooks_health)
     for module in module_registry.all_modules():
         for check in module.get_health_checks():
             health_service.register(check)
@@ -360,6 +402,14 @@ def create_app(
                         and sync_result.new_candidates
                     ):
                         await movies_service.process_rss_candidates(
+                            sync_result.new_candidates, transport=transport
+                        )
+                    if (
+                        mt == "audiobooks"
+                        and audiobooks_service is not None
+                        and sync_result.new_candidates
+                    ):
+                        await audiobooks_service.process_rss_candidates(
                             sync_result.new_candidates, transport=transport
                         )
 
@@ -453,6 +503,40 @@ def create_app(
                 )
             )
 
+        if audiobooks_service is not None:
+
+            async def _run_audiobooks_metadata_refresh() -> None:
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await audiobooks_service.run_metadata_refresh(transport=transport)
+
+            async def _run_audiobooks_disk_sync() -> None:
+                await audiobooks_service.run_disk_sync()
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="audiobooks.metadata_refresh",
+                    display_name="Audiobooks Metadata Refresh",
+                    handler=_run_audiobooks_metadata_refresh,
+                    media_type="audiobooks",
+                    interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="audiobooks.disk_sync",
+                    display_name="Audiobooks Disk & Library Sync",
+                    handler=_run_audiobooks_disk_sync,
+                    media_type="audiobooks",
+                    interval_seconds=21600,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -517,6 +601,8 @@ def create_app(
     app.state.import_service = import_service
     if movies_service is not None:
         app.state.movies_service = movies_service
+    if audiobooks_service is not None:
+        app.state.audiobooks_service = audiobooks_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 

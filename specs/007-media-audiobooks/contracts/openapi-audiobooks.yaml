@@ -1,0 +1,1182 @@
+openapi: 3.1.0
+info:
+  title: Media Harvester — Audiobooks Media Module API
+  version: 1.0.0
+  description: >
+    Dedicated REST API contract for the Audiobooks Media Module (`media_type="audiobooks"`),
+    mounted under `/api/v1/audiobooks/*` ONLY when `audiobooks` is enabled in
+    `HARVESTER_ENABLED_MEDIA_TYPES`. Completely unmounted (404) when disabled.
+paths:
+  /api/v1/audiobooks/lookup:
+    get:
+      operationId: audiobooks_lookup
+      summary: Search audiobooks or authors by title, author, narrator, or ASIN
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [audiobook, author], default: audiobook }
+      responses:
+        "200":
+          description: Matching audiobook or author candidates with narrator, runtime, abridgment, and series info
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookLookupItem" }
+        "503":
+          description: Metadata provider unavailable
+
+  /api/v1/audiobooks/authors:
+    get:
+      operationId: audiobooks_list_authors
+      summary: List tracked Audiobook Authors with book counts and listening hours
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: monitored
+          in: query
+          schema: { type: boolean }
+        - name: tag
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Author summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookAuthorSummary" }
+    post:
+      operationId: audiobooks_add_author
+      summary: Add an Author with selectable monitor mode (all_books, future_releases, none)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookAuthorCreateRequest" }
+      responses:
+        "201":
+          description: Author created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookAuthorDetail" }
+        "409":
+          description: Author already tracked
+
+  /api/v1/audiobooks/authors/{author_id}:
+    get:
+      operationId: audiobooks_get_author
+      summary: Get Author detail with all tracked audiobooks and series groupings
+      parameters:
+        - name: author_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Author detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookAuthorDetail" }
+        "404":
+          description: Author not found
+    put:
+      operationId: audiobooks_update_author
+      summary: Update Author monitor policy, quality profile, root folder, or tags
+      parameters:
+        - name: author_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookAuthorUpdateRequest" }
+      responses:
+        "200":
+          description: Updated author
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookAuthorDetail" }
+    delete:
+      operationId: audiobooks_delete_author
+      summary: Delete Author tracking record (opt-in file-set deletion)
+      parameters:
+        - name: author_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: delete_files
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "204":
+          description: Deleted
+
+  /api/v1/audiobooks/authors/{author_id}/refresh:
+    post:
+      operationId: audiobooks_refresh_author
+      summary: Refresh Author catalog metadata and honor author monitor_new_books policy
+      parameters:
+        - name: author_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Refreshed author detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookAuthorDetail" }
+
+  /api/v1/audiobooks/library:
+    get:
+      operationId: audiobooks_list_library
+      summary: List Audiobooks with domain filters and sorting
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/AudiobookStatus" }
+        - name: monitored
+          in: query
+          schema: { type: boolean }
+        - name: author_id
+          in: query
+          schema: { type: string }
+        - name: series_name
+          in: query
+          schema: { type: string }
+        - name: narrator
+          in: query
+          schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string }
+        - name: quality_profile_id
+          in: query
+          schema: { type: string }
+        - name: root_folder_id
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string }
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [sort_title, author_name, release_date, series_position, added_at, status, duration_minutes, total_size_bytes]
+            default: sort_title
+        - name: sort_dir
+          in: query
+          schema: { type: string, enum: [asc, desc], default: asc }
+      responses:
+        "200":
+          description: Filtered audiobooks list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookSummary" }
+    post:
+      operationId: audiobooks_add_audiobook
+      summary: Add an Audiobook (creating Author if needed) with selectable monitor mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookCreateRequest" }
+      responses:
+        "201":
+          description: Audiobook created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookDetail" }
+        "409":
+          description: Audiobook already tracked
+
+  /api/v1/audiobooks/library/{audiobook_id}:
+    get:
+      operationId: audiobooks_get_audiobook
+      summary: Get Audiobook detail including editions, selected edition, and file-set manifest
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Audiobook detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookDetail" }
+        "404":
+          description: Audiobook not found
+    put:
+      operationId: audiobooks_update_audiobook
+      summary: Update Audiobook monitoring, selected edition, quality profile, root folder (opt-in move), or tags
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookUpdateRequest" }
+      responses:
+        "200":
+          description: Updated audiobook detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookDetail" }
+    delete:
+      operationId: audiobooks_delete_audiobook
+      summary: Remove Audiobook tracking record (opt-in atomic file-set deletion)
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: delete_files
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "204":
+          description: Deleted
+
+  /api/v1/audiobooks/library/{audiobook_id}/edition:
+    put:
+      operationId: audiobooks_select_edition
+      summary: Select preferred Edition (narrator, runtime, abridgment) for an Audiobook
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [edition_id]
+              properties:
+                edition_id: { type: string }
+      responses:
+        "200":
+          description: Updated audiobook detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookDetail" }
+
+  /api/v1/audiobooks/library/{audiobook_id}/refresh:
+    post:
+      operationId: audiobooks_refresh_audiobook
+      summary: Refresh Audiobook metadata, editions, and internally cached cover art
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Refreshed audiobook detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookDetail" }
+
+  /api/v1/audiobooks/library/{audiobook_id}/search:
+    post:
+      operationId: audiobooks_auto_search
+      summary: Trigger Automatic Search & Grab for a monitored Audiobook
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Automatic search outcome
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookAutoSearchResult" }
+
+  /api/v1/audiobooks/library/{audiobook_id}/interactive-search:
+    get:
+      operationId: audiobooks_interactive_search
+      summary: Query Audiobooks indexers (cat 3030) and return evaluated candidates with format, bitrate, chapter, narrator, and abridgment signals
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: bypass_cache
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Evaluated audiobook candidates
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookInteractiveSearchResponse" }
+
+  /api/v1/audiobooks/library/{audiobook_id}/grab:
+    post:
+      operationId: audiobooks_grab_release
+      summary: Delegate selected candidate to external Torrent/Usenet client under Audiobooks category
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookGrabRequest" }
+      responses:
+        "201":
+          description: Queued tracked download
+          content:
+            application/json:
+              schema: { type: object }
+
+  /api/v1/audiobooks/library/{audiobook_id}/rename-preview:
+    get:
+      operationId: audiobooks_rename_preview
+      summary: Dry-run Organize/Rename preview for single-file or multi-file Audiobook asset
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Preview of old-to-new file paths
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookRenamePreviewItem" }
+
+  /api/v1/audiobooks/library/{audiobook_id}/rename:
+    post:
+      operationId: audiobooks_rename_apply
+      summary: Execute Organize/Rename atomically across single-file or multi-file Audiobook asset
+      parameters:
+        - name: audiobook_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Rename summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookRenameApplyResponse" }
+
+  /api/v1/audiobooks/library/bulk-edit:
+    post:
+      operationId: audiobooks_bulk_edit
+      summary: Atomically update Quality Profile, Root Folder (opt-in move), Monitored state, or tags for selected Audiobooks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookBulkEditRequest" }
+      responses:
+        "200":
+          description: Bulk edit result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookBulkActionResponse" }
+
+  /api/v1/audiobooks/library/bulk-delete:
+    post:
+      operationId: audiobooks_bulk_delete
+      summary: Atomically remove selected Audiobooks (opt-in atomic file-set deletion)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookBulkDeleteRequest" }
+      responses:
+        "200":
+          description: Bulk delete result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookBulkActionResponse" }
+
+  /api/v1/audiobooks/series:
+    get:
+      operationId: audiobooks_list_series
+      summary: List Audiobook Series with ordered books, owned vs. missing progress, narrators, and total hours owned
+      parameters:
+        - name: author_id
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Series summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookSeriesSummary" }
+
+  /api/v1/audiobooks/wanted/missing:
+    get:
+      operationId: audiobooks_wanted_missing
+      summary: List monitored missing Audiobooks (released without an asset)
+      responses:
+        "200":
+          description: Missing audiobooks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookSummary" }
+
+  /api/v1/audiobooks/wanted/cutoff-unmet:
+    get:
+      operationId: audiobooks_wanted_cutoff_unmet
+      summary: List monitored Audiobooks whose current asset is below Quality Profile or CF cutoff
+      responses:
+        "200":
+          description: Cutoff-unmet audiobooks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookSummary" }
+
+  /api/v1/audiobooks/wanted/search:
+    post:
+      operationId: audiobooks_wanted_batch_search
+      summary: Trigger rate-limit-aware batch automatic search for selected or all eligible Wanted Audiobooks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookWantedBatchSearchRequest" }
+      responses:
+        "200":
+          description: Batch search results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookWantedBatchSearchResponse" }
+
+  /api/v1/audiobooks/calendar:
+    get:
+      operationId: audiobooks_calendar
+      summary: List upcoming/recent Audiobook release events with cover, author, narrator, and runtime
+      parameters:
+        - name: start
+          in: query
+          schema: { type: string, format: date }
+        - name: end
+          in: query
+          schema: { type: string, format: date }
+        - name: include_unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Calendar events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobookCalendarEvent" }
+
+  /api/v1/audiobooks/calendar.ics:
+    get:
+      operationId: audiobooks_calendar_ics
+      summary: Read-only iCalendar (.ics) feed (supports session/header auth OR redacted ?apikey=)
+      parameters:
+        - name: past_days
+          in: query
+          schema: { type: integer, default: 7, minimum: 0, maximum: 365 }
+        - name: future_days
+          in: query
+          schema: { type: integer, default: 90, minimum: 1, maximum: 730 }
+        - name: include_unmonitored
+          in: query
+          schema: { type: boolean, default: false }
+        - name: apikey
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: RFC 5545 text/calendar payload
+          content:
+            text/calendar:
+              schema: { type: string }
+
+  /api/v1/audiobooks/import-scan:
+    post:
+      operationId: audiobooks_library_import_scan
+      summary: Step 1 (Read-Only) — Scan an Audiobooks Root Folder and preview grouped single/multi-file Audiobook candidates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookLibraryScanRequest" }
+      responses:
+        "200":
+          description: Grouped read-only scan preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookLibraryScanResponse" }
+
+  /api/v1/audiobooks/import-commit:
+    post:
+      operationId: audiobooks_library_import_commit
+      summary: Step 2 — Commit selected/overridden scanned Audiobooks to DB leaving disk files untouched
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookLibraryCommitRequest" }
+      responses:
+        "201":
+          description: Commit summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookLibraryCommitResponse" }
+
+  /api/v1/audiobooks/manual-import:
+    post:
+      operationId: audiobooks_manual_import
+      summary: Manually import a paused/blocked audiobook download with optional one-time Duration Mismatch override & Edition switch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobookManualImportRequest" }
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobookManualImportResponse" }
+
+  /api/v1/audiobooks/root-folders:
+    get:
+      operationId: audiobooks_list_root_folders
+      summary: List Audiobooks Root Folders with live accessibility & free-space reporting
+      responses:
+        "200":
+          description: Root folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AudiobooksRootFolderResponse" }
+    post:
+      operationId: audiobooks_create_root_folder
+      summary: Create an Audiobooks Root Folder (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobooksRootFolderCreateRequest" }
+      responses:
+        "201":
+          description: Created root folder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobooksRootFolderResponse" }
+
+  /api/v1/audiobooks/root-folders/{root_folder_id}:
+    delete:
+      operationId: audiobooks_delete_root_folder
+      summary: Remove an unused Audiobooks Root Folder (admin only)
+      parameters:
+        - name: root_folder_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "204":
+          description: Removed
+        "409":
+          description: Root folder still referenced by tracked authors or audiobooks
+
+  /api/v1/audiobooks/preferences:
+    get:
+      operationId: audiobooks_get_preferences
+      summary: Get isolated Audiobooks operational preferences (duration tolerance, multi-file format, default monitor mode)
+      responses:
+        "200":
+          description: Preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobooksPreferencesResponse" }
+    put:
+      operationId: audiobooks_update_preferences
+      summary: Update isolated Audiobooks preferences (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobooksPreferencesUpdateRequest" }
+      responses:
+        "200":
+          description: Updated preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobooksPreferencesResponse" }
+
+  /api/v1/audiobooks/preferences/naming-preview:
+    post:
+      operationId: audiobooks_naming_preview
+      summary: Live dry-run preview for Author folder, Audiobook folder, single-file M4B, and multi-file sequential part naming templates (including 100+ part auto-widening)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AudiobooksNamingPreviewRequest" }
+      responses:
+        "200":
+          description: Formatted path previews
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AudiobooksNamingPreviewResponse" }
+
+  /api/v1/audiobooks/artwork/{kind}/{entity_id}:
+    get:
+      operationId: audiobooks_get_artwork
+      summary: Serve internally cached audiobook cover or author image from <data_dir>/media_cover/audiobooks/
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [cover, author] }
+        - name: entity_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Cached image bytes
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404":
+          description: Cached artwork not found
+
+components:
+  schemas:
+    AudiobookStatus:
+      type: string
+      enum: [upcoming, missing, downloaded, upgraded]
+
+    MonitorMode:
+      type: string
+      enum: [selected_book, all_books, future_releases, none]
+
+    AuthorMonitorPolicy:
+      type: string
+      enum: [none, future, all]
+
+    AudiobookEditionDTO:
+      type: object
+      required: [id, audiobook_id, title, narrators, is_abridged, language]
+      properties:
+        id: { type: string }
+        audiobook_id: { type: string }
+        asin: { type: [string, "null"] }
+        isbn: { type: [string, "null"] }
+        openlibrary_key: { type: [string, "null"] }
+        title: { type: string }
+        narrators: { type: array, items: { type: string } }
+        duration_minutes: { type: [integer, "null"] }
+        is_abridged: { type: boolean }
+        language: { type: string }
+        publisher: { type: string }
+        release_date: { type: [string, "null"], format: date }
+        cover_url: { type: [string, "null"] }
+
+    AudiobookManifestFileDTO:
+      type: object
+      required: [part_number, relative_path, size_bytes, duration_seconds, codec, bitrate_kbps]
+      properties:
+        part_number: { type: integer }
+        relative_path: { type: string }
+        absolute_path: { type: string }
+        size_bytes: { type: integer }
+        duration_seconds: { type: number }
+        codec: { type: string }
+        bitrate_kbps: { type: integer }
+        sample_rate_hz: { type: [integer, "null"] }
+        channels: { type: [integer, "null"] }
+
+    AudiobookAssetDTO:
+      type: object
+      required: [id, audiobook_id, folder_path, format, total_size_bytes, total_duration_seconds, avg_bitrate_kbps, file_count, has_chapters, chapter_count, quality_id, quality_title, files]
+      properties:
+        id: { type: string }
+        audiobook_id: { type: string }
+        edition_id: { type: [string, "null"] }
+        folder_path: { type: string }
+        relative_folder_path: { type: string }
+        format: { type: string }
+        codec: { type: string }
+        total_size_bytes: { type: integer }
+        total_duration_seconds: { type: number }
+        avg_bitrate_kbps: { type: integer }
+        file_count: { type: integer }
+        has_chapters: { type: boolean }
+        chapter_count: { type: integer }
+        quality_id: { type: string }
+        quality_title: { type: string }
+        release_group: { type: [string, "null"] }
+        release_title: { type: string }
+        custom_format_score: { type: integer }
+        duration_mismatch_overridden: { type: boolean }
+        files: { type: array, items: { $ref: "#/components/schemas/AudiobookManifestFileDTO" } }
+        imported_at: { type: string, format: date-time }
+
+    AudiobookLookupItem:
+      type: object
+      required: [external_id, source, kind, title, authors, narrators, in_library]
+      properties:
+        external_id: { type: string }
+        asin: { type: [string, "null"] }
+        isbn: { type: [string, "null"] }
+        openlibrary_key: { type: [string, "null"] }
+        source: { type: string, enum: [audnexus, audible, openlibrary] }
+        kind: { type: string, enum: [audiobook, author] }
+        title: { type: string }
+        subtitle: { type: string }
+        authors: { type: array, items: { type: string } }
+        narrators: { type: array, items: { type: string } }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        release_date: { type: [string, "null"], format: date }
+        release_year: { type: [integer, "null"] }
+        duration_minutes: { type: [integer, "null"] }
+        is_abridged: { type: boolean }
+        language: { type: string }
+        publisher: { type: string }
+        overview: { type: string }
+        cover_url: { type: [string, "null"] }
+        in_library: { type: boolean }
+        existing_id: { type: [string, "null"] }
+
+    AudiobookSummary:
+      type: object
+      required: [id, author_id, author_name, title, sort_title, status, monitored, narrators, is_abridged, has_asset]
+      properties:
+        id: { type: string }
+        author_id: { type: string }
+        author_name: { type: string }
+        title: { type: string }
+        sort_title: { type: string }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        release_date: { type: [string, "null"], format: date }
+        release_year: { type: [integer, "null"] }
+        status: { $ref: "#/components/schemas/AudiobookStatus" }
+        monitored: { type: boolean }
+        selected_edition_id: { type: [string, "null"] }
+        asin: { type: [string, "null"] }
+        narrators: { type: array, items: { type: string } }
+        duration_minutes: { type: [integer, "null"] }
+        is_abridged: { type: boolean }
+        cover_url: { type: [string, "null"] }
+        quality_profile_id: { type: [string, "null"] }
+        root_folder_id: { type: [string, "null"] }
+        folder_path: { type: string }
+        tags: { type: array, items: { type: string } }
+        has_asset: { type: boolean }
+        asset_format: { type: [string, "null"] }
+        asset_file_count: { type: [integer, "null"] }
+        asset_has_chapters: { type: [boolean, "null"] }
+        asset_quality_title: { type: [string, "null"] }
+        asset_total_size_bytes: { type: integer }
+        asset_total_duration_seconds: { type: number }
+        added_at: { type: string, format: date-time }
+
+    AudiobookDetail:
+      allOf:
+        - $ref: "#/components/schemas/AudiobookSummary"
+        - type: object
+          properties:
+            subtitle: { type: string }
+            overview: { type: string }
+            genres: { type: array, items: { type: string } }
+            editions: { type: array, items: { $ref: "#/components/schemas/AudiobookEditionDTO" } }
+            asset: { oneOf: [{ $ref: "#/components/schemas/AudiobookAssetDTO" }, { type: "null" }] }
+
+    AudiobookAuthorSummary:
+      type: object
+      required: [id, name, sort_name, monitored, monitor_new_books, total_books, downloaded_books, total_duration_seconds]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sort_name: { type: string }
+        monitored: { type: boolean }
+        monitor_new_books: { $ref: "#/components/schemas/AuthorMonitorPolicy" }
+        image_url: { type: [string, "null"] }
+        quality_profile_id: { type: [string, "null"] }
+        root_folder_id: { type: [string, "null"] }
+        tags: { type: array, items: { type: string } }
+        total_books: { type: integer }
+        downloaded_books: { type: integer }
+        missing_books: { type: integer }
+        total_duration_seconds: { type: number }
+        total_size_bytes: { type: integer }
+
+    AudiobookAuthorDetail:
+      allOf:
+        - $ref: "#/components/schemas/AudiobookAuthorSummary"
+        - type: object
+          properties:
+            overview: { type: string }
+            external_ids: { type: object }
+            folder_path: { type: string }
+            audiobooks: { type: array, items: { $ref: "#/components/schemas/AudiobookSummary" } }
+
+    AudiobookCreateRequest:
+      type: object
+      properties:
+        asin: { type: [string, "null"] }
+        isbn: { type: [string, "null"] }
+        openlibrary_key: { type: [string, "null"] }
+        title: { type: [string, "null"] }
+        author_name: { type: [string, "null"] }
+        narrators: { type: array, items: { type: string } }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        duration_minutes: { type: [integer, "null"] }
+        is_abridged: { type: boolean, default: false }
+        release_date: { type: [string, "null"], format: date }
+        quality_profile_id: { type: [string, "null"] }
+        root_folder_id: { type: [string, "null"] }
+        monitored: { type: boolean, default: true }
+        monitor_mode: { $ref: "#/components/schemas/MonitorMode" }
+        search_on_add: { type: boolean, default: false }
+        tags: { type: array, items: { type: string } }
+
+    AudiobookAuthorCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        external_id: { type: [string, "null"] }
+        monitor_mode: { $ref: "#/components/schemas/MonitorMode" }
+        quality_profile_id: { type: [string, "null"] }
+        root_folder_id: { type: [string, "null"] }
+        search_on_add: { type: boolean, default: false }
+        tags: { type: array, items: { type: string } }
+
+    AudiobookAuthorUpdateRequest:
+      type: object
+      properties:
+        monitored: { type: boolean }
+        monitor_new_books: { $ref: "#/components/schemas/AuthorMonitorPolicy" }
+        quality_profile_id: { type: string }
+        root_folder_id: { type: string }
+        tags: { type: array, items: { type: string } }
+
+    AudiobookUpdateRequest:
+      type: object
+      properties:
+        monitored: { type: boolean }
+        selected_edition_id: { type: string }
+        quality_profile_id: { type: string }
+        root_folder_id: { type: string }
+        move_files: { type: boolean, default: false }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        tags: { type: array, items: { type: string } }
+
+    AudiobookAutoSearchResult:
+      type: object
+      required: [audiobook_id, candidates_evaluated, grabbed]
+      properties:
+        audiobook_id: { type: string }
+        candidates_evaluated: { type: integer }
+        grabbed: { type: boolean }
+        grabbed_title: { type: [string, "null"] }
+        download_id: { type: [string, "null"] }
+        message: { type: string }
+
+    AudiobookInteractiveSearchResponse:
+      type: object
+      required: [audiobook_id, total_candidates, candidates]
+      properties:
+        audiobook_id: { type: string }
+        total_candidates: { type: integer }
+        candidates: { type: array, items: { type: object } }
+
+    AudiobookGrabRequest:
+      type: object
+      required: [guid, title, indexer_id, protocol]
+      properties:
+        guid: { type: string }
+        title: { type: string }
+        indexer_id: { type: string }
+        protocol: { type: string, enum: [torrent, usenet] }
+        download_url: { type: [string, "null"] }
+        magnet_uri: { type: [string, "null"] }
+        info_hash: { type: [string, "null"] }
+        size_bytes: { type: [integer, "null"] }
+        force: { type: boolean, default: false }
+
+    AudiobookRenamePreviewItem:
+      type: object
+      required: [part_number, current_relative_path, proposed_relative_path, changed]
+      properties:
+        part_number: { type: integer }
+        current_relative_path: { type: string }
+        proposed_relative_path: { type: string }
+        changed: { type: boolean }
+
+    AudiobookRenameApplyResponse:
+      type: object
+      required: [audiobook_id, files_renamed, new_folder_path]
+      properties:
+        audiobook_id: { type: string }
+        files_renamed: { type: integer }
+        new_folder_path: { type: string }
+
+    AudiobookBulkEditRequest:
+      type: object
+      required: [audiobook_ids]
+      properties:
+        audiobook_ids: { type: array, items: { type: string }, minItems: 1 }
+        monitored: { type: [boolean, "null"] }
+        quality_profile_id: { type: [string, "null"] }
+        root_folder_id: { type: [string, "null"] }
+        move_files: { type: boolean, default: false }
+        tags: { type: [array, "null"], items: { type: string } }
+        tag_mode: { type: string, enum: [replace, add, remove], default: replace }
+
+    AudiobookBulkDeleteRequest:
+      type: object
+      required: [audiobook_ids]
+      properties:
+        audiobook_ids: { type: array, items: { type: string }, minItems: 1 }
+        delete_files: { type: boolean, default: false }
+
+    AudiobookBulkActionResponse:
+      type: object
+      required: [affected_count, audiobook_ids]
+      properties:
+        affected_count: { type: integer }
+        audiobook_ids: { type: array, items: { type: string } }
+
+    AudiobookSeriesSummary:
+      type: object
+      required: [series_name, author_id, author_name, total_books, downloaded_books, missing_books, upcoming_books, total_owned_duration_seconds, narrators, books]
+      properties:
+        series_name: { type: string }
+        author_id: { type: string }
+        author_name: { type: string }
+        total_books: { type: integer }
+        downloaded_books: { type: integer }
+        missing_books: { type: integer }
+        upcoming_books: { type: integer }
+        total_owned_duration_seconds: { type: number }
+        narrators: { type: array, items: { type: string } }
+        books: { type: array, items: { $ref: "#/components/schemas/AudiobookSummary" } }
+
+    AudiobookWantedBatchSearchRequest:
+      type: object
+      properties:
+        audiobook_ids: { type: array, items: { type: string } }
+        mode: { type: string, enum: [missing, cutoff_unmet], default: missing }
+
+    AudiobookWantedBatchSearchResponse:
+      type: object
+      required: [searched_count, grabbed_count, results]
+      properties:
+        searched_count: { type: integer }
+        grabbed_count: { type: integer }
+        results: { type: array, items: { $ref: "#/components/schemas/AudiobookAutoSearchResult" } }
+
+    AudiobookCalendarEvent:
+      type: object
+      required: [audiobook_id, title, author_name, release_date, status, monitored, narrators]
+      properties:
+        audiobook_id: { type: string }
+        title: { type: string }
+        author_name: { type: string }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        narrators: { type: array, items: { type: string } }
+        duration_minutes: { type: [integer, "null"] }
+        release_date: { type: string, format: date }
+        status: { $ref: "#/components/schemas/AudiobookStatus" }
+        monitored: { type: boolean }
+        cover_url: { type: [string, "null"] }
+
+    AudiobookLibraryScanRequest:
+      type: object
+      required: [root_folder_id]
+      properties:
+        root_folder_id: { type: string }
+
+    AudiobookLibraryScanItem:
+      type: object
+      required: [scan_key, folder_path, file_count, format, total_size_bytes, total_duration_seconds, avg_bitrate_kbps, has_chapters, chapter_count, confidence, warnings, files]
+      properties:
+        scan_key: { type: string }
+        folder_path: { type: string }
+        relative_folder_path: { type: string }
+        inferred_author: { type: [string, "null"] }
+        inferred_title: { type: [string, "null"] }
+        inferred_series: { type: [string, "null"] }
+        inferred_narrator: { type: [string, "null"] }
+        file_count: { type: integer }
+        format: { type: string }
+        codec: { type: string }
+        total_size_bytes: { type: integer }
+        total_duration_seconds: { type: number }
+        avg_bitrate_kbps: { type: integer }
+        has_chapters: { type: boolean }
+        chapter_count: { type: integer }
+        confidence: { type: string, enum: [high, medium, low] }
+        warnings: { type: array, items: { type: string } }
+        proposed_match: { oneOf: [{ $ref: "#/components/schemas/AudiobookLookupItem" }, { type: "null" }] }
+        files: { type: array, items: { $ref: "#/components/schemas/AudiobookManifestFileDTO" } }
+
+    AudiobookLibraryScanResponse:
+      type: object
+      required: [root_folder_id, root_folder_path, candidates]
+      properties:
+        root_folder_id: { type: string }
+        root_folder_path: { type: string }
+        candidates: { type: array, items: { $ref: "#/components/schemas/AudiobookLibraryScanItem" } }
+
+    AudiobookLibraryCommitItem:
+      type: object
+      required: [folder_path, file_paths]
+      properties:
+        folder_path: { type: string }
+        file_paths: { type: array, items: { type: string }, minItems: 1 }
+        asin: { type: [string, "null"] }
+        title: { type: [string, "null"] }
+        author_name: { type: [string, "null"] }
+        narrators: { type: array, items: { type: string } }
+        series_name: { type: [string, "null"] }
+        series_position: { type: [string, "null"] }
+        duration_minutes: { type: [integer, "null"] }
+        is_abridged: { type: boolean, default: false }
+
+    AudiobookLibraryCommitRequest:
+      type: object
+      required: [root_folder_id, items]
+      properties:
+        root_folder_id: { type: string }
+        quality_profile_id: { type: [string, "null"] }
+        monitored: { type: boolean, default: true }
+        items: { type: array, items: { $ref: "#/components/schemas/AudiobookLibraryCommitItem" }, minItems: 1 }
+
+    AudiobookLibraryCommitResponse:
+      type: object
+      required: [imported_count, skipped_count, audiobook_ids, warnings]
+      properties:
+        imported_count: { type: integer }
+        skipped_count: { type: integer }
+        audiobook_ids: { type: array, items: { type: string } }
+        warnings: { type: array, items: { type: string } }
+
+    AudiobookManualImportRequest:
+      type: object
+      required: [audiobook_id]
+      properties:
+        download_id: { type: [string, "null"] }
+        source_path: { type: [string, "null"] }
+        audiobook_id: { type: string }
+        edition_id: { type: [string, "null"] }
+        override_duration_mismatch: { type: boolean, default: false }
+        transfer_mode: { type: [string, "null"], enum: [hardlink, copy, move, null] }
+
+    AudiobookManualImportResponse:
+      type: object
+      required: [status, audiobook_id, file_count, total_duration_seconds, duration_mismatch_overridden]
+      properties:
+        status: { type: string, enum: [imported, upgraded, manual_import_required, import_blocked] }
+        audiobook_id: { type: string }
+        file_count: { type: integer }
+        total_duration_seconds: { type: number }
+        duration_mismatch_overridden: { type: boolean }
+        warnings: { type: array, items: { type: string } }
+
+    AudiobooksRootFolderCreateRequest:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string, minLength: 1 }
+        label: { type: string, default: "" }
+        is_default: { type: boolean, default: false }
+
+    AudiobooksRootFolderResponse:
+      type: object
+      required: [id, path, label, is_default, accessible]
+      properties:
+        id: { type: string }
+        path: { type: string }
+        label: { type: string }
+        is_default: { type: boolean }
+        accessible: { type: boolean }
+        free_space_bytes: { type: [integer, "null"] }
+        total_space_bytes: { type: [integer, "null"] }
+
+    AudiobooksPreferencesResponse:
+      type: object
+      required: [duration_tolerance_percent, multi_file_format, author_folder_format, default_monitor_mode, prefer_unabridged]
+      properties:
+        duration_tolerance_percent: { type: number, minimum: 0.0, maximum: 100.0 }
+        multi_file_format: { type: string }
+        author_folder_format: { type: string }
+        default_monitor_mode: { $ref: "#/components/schemas/MonitorMode" }
+        prefer_unabridged: { type: boolean }
+
+    AudiobooksPreferencesUpdateRequest:
+      type: object
+      properties:
+        duration_tolerance_percent: { type: number, minimum: 0.0, maximum: 100.0 }
+        multi_file_format: { type: string }
+        author_folder_format: { type: string }
+        default_monitor_mode: { $ref: "#/components/schemas/MonitorMode" }
+        prefer_unabridged: { type: boolean }
+
+    AudiobooksNamingPreviewRequest:
+      type: object
+      properties:
+        folder_format: { type: [string, "null"] }
+        file_format: { type: [string, "null"] }
+        multi_file_format: { type: [string, "null"] }
+        author_folder_format: { type: [string, "null"] }
+        part_count: { type: integer, minimum: 1, maximum: 500, default: 12 }
+        include_series: { type: boolean, default: true }
+
+    AudiobooksNamingPreviewResponse:
+      type: object
+      required: [author_folder, book_folder, single_file_path, multi_file_sample_paths]
+      properties:
+        author_folder: { type: string }
+        book_folder: { type: string }
+        single_file_path: { type: string }
+        multi_file_sample_paths: { type: array, items: { type: string } }

@@ -104,12 +104,19 @@ STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
         ),
     ),
     "audiobooks": (
-        QualityDefSeed("mp3_64", "MP3-64", 10, "mb_per_minute", 600.0, 0.2, 0.5, 1.2),
-        QualityDefSeed("mp3_128", "MP3-128", 20, "mb_per_minute", 600.0, 0.5, 1.0, 2.0),
-        QualityDefSeed("mp3_320", "MP3-320", 30, "mb_per_minute", 600.0, 1.0, 2.4, 4.0),
-        QualityDefSeed("m4b_hq", "M4B-HQ", 40, "mb_per_minute", 600.0, 0.4, 1.5, 5.0),
+        QualityDefSeed("mp3_64", "MP3-64", 10, "mb_per_hour", 600.0, 12.0, 28.0, 60.0),
+        QualityDefSeed("ogg_vorbis", "OGG-Vorbis", 15, "mb_per_hour", 600.0, 18.0, 42.0, 90.0),
+        QualityDefSeed("mp3_128", "MP3-128", 20, "mb_per_hour", 600.0, 25.0, 58.0, 110.0),
+        QualityDefSeed("aac_m4a", "AAC-M4A", 25, "mb_per_hour", 600.0, 22.0, 55.0, 120.0),
+        QualityDefSeed("mp3_192", "MP3-192", 30, "mb_per_hour", 600.0, 40.0, 86.0, 160.0),
+        QualityDefSeed("opus", "OPUS", 35, "mb_per_hour", 600.0, 14.0, 40.0, 120.0),
+        QualityDefSeed("mp3_320", "MP3-320", 40, "mb_per_hour", 600.0, 60.0, 144.0, 250.0),
+        QualityDefSeed("m4b_hq", "M4B", 50, "mb_per_hour", 600.0, 20.0, 64.0, 260.0),
         QualityDefSeed(
-            "flac_audiobook", "FLAC-Audiobook", 50, "mb_per_minute", 600.0, 2.0, 6.0, 0.0
+            "m4b_chaptered", "M4B-Chaptered", 60, "mb_per_hour", 600.0, 20.0, 68.0, 280.0
+        ),
+        QualityDefSeed(
+            "flac_audiobook", "FLAC-Lossless", 70, "mb_per_hour", 600.0, 120.0, 320.0, 0.0
         ),
     ),
     "music": (
@@ -150,9 +157,17 @@ STARTER_DEFAULT_PROFILE: dict[MediaType, QualityProfileSeed] = {
         is_default=True,
     ),
     "audiobooks": QualityProfileSeed(
-        name="Standard M4B",
-        cutoff_quality_id="m4b_hq",
-        allowed_quality_ids=("mp3_128", "mp3_320", "m4b_hq", "flac_audiobook"),
+        name="M4B Preferred",
+        cutoff_quality_id="m4b_chaptered",
+        allowed_quality_ids=(
+            "mp3_128",
+            "aac_m4a",
+            "mp3_192",
+            "opus",
+            "mp3_320",
+            "m4b_hq",
+            "m4b_chaptered",
+        ),
         is_default=True,
     ),
     "music": QualityProfileSeed(
@@ -216,7 +231,47 @@ STARTER_QUALITY_PROFILES: dict[MediaType, tuple[QualityProfileSeed, ...]] = {
         ),
     ),
     "tv": (STARTER_DEFAULT_PROFILE["tv"],),
-    "audiobooks": (STARTER_DEFAULT_PROFILE["audiobooks"],),
+    "audiobooks": (
+        STARTER_DEFAULT_PROFILE["audiobooks"],
+        QualityProfileSeed(
+            name="MP3/M4B Standard",
+            cutoff_quality_id="m4b_hq",
+            allowed_quality_ids=(
+                "mp3_64",
+                "mp3_128",
+                "aac_m4a",
+                "mp3_192",
+                "opus",
+                "mp3_320",
+                "m4b_hq",
+                "m4b_chaptered",
+            ),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="High Quality / Lossless",
+            cutoff_quality_id="flac_audiobook",
+            allowed_quality_ids=("mp3_320", "m4b_hq", "m4b_chaptered", "flac_audiobook"),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="Any Audiobook",
+            cutoff_quality_id="m4b_chaptered",
+            allowed_quality_ids=(
+                "mp3_64",
+                "ogg_vorbis",
+                "mp3_128",
+                "aac_m4a",
+                "mp3_192",
+                "opus",
+                "mp3_320",
+                "m4b_hq",
+                "m4b_chaptered",
+                "flac_audiobook",
+            ),
+            is_default=False,
+        ),
+    ),
     "music": (STARTER_DEFAULT_PROFILE["music"],),
     "books": (STARTER_DEFAULT_PROFILE["books"],),
 }
@@ -235,8 +290,8 @@ STARTER_NAMING_CONFIGS: dict[MediaType, NamingSeed] = {
         file_format="{Series Title} - S{Season:02d}E{Episode:02d} - {Title} [{Quality Title}]",
     ),
     "audiobooks": NamingSeed(
-        folder_format="{Author}/{Title} {(Year)}",
-        file_format="{Title} {[Edition Tags]} [{Quality Title}]",
+        folder_format="{Author Name}/{Series}/{Series Position - }{Book Title} ({Release Year})",
+        file_format="{Book Title}",
     ),
     "music": NamingSeed(
         folder_format="{Artist}/{Album} ({Year})",

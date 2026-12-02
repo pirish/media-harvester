@@ -488,6 +488,11 @@ class SizeBoundsSpecification:
             if runtime is None or runtime <= 0.0:
                 return []
             multiplier = runtime
+        elif qdef.sizing_mode == "mb_per_hour":
+            runtime = context.duration_minutes or qdef.fallback_runtime_minutes
+            if runtime is None or runtime <= 0.0:
+                return []
+            multiplier = runtime / 60.0
 
         size_mb = size_bytes / 1_048_576.0
         min_mb = qdef.min_size * multiplier

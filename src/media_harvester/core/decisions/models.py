@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from media_harvester.core.config import MediaType
 from media_harvester.core.plugins.contracts import DownloadProtocol, ReleaseCandidate
 
-SizingMode = Literal["mb_per_minute", "total_mb"]
+SizingMode = Literal["mb_per_minute", "mb_per_hour", "total_mb"]
 RejectionSeverity = Literal["permanent", "temporary"]
 CustomFormatConditionType = Literal[
     "release_title",

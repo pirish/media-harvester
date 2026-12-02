@@ -1,0 +1,1244 @@
+[
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) Read by Michael Kramer [B003ZWFO7E] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Michael Kramer",
+    "expected_asin": "B003ZWFO7E"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [M4B] [128kbps] [Unabridged] Narrated by Michael Kramer",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Michael Kramer"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) Read by Ray Porter [B08G9PRS1K] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Ray Porter",
+    "expected_asin": "B08G9PRS1K"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [M4B] [128kbps] [Unabridged] Narrated by Ray Porter",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Ray Porter"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - Project Hail Mary (2021) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) Read by Scott Brick [B000R34YKC] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Scott Brick",
+    "expected_asin": "B000R34YKC"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [M4B] [128kbps] [Unabridged] Narrated by Scott Brick",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Scott Brick"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune (1965) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) Read by Nick Podehl [B002UZMLXM] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Nick Podehl",
+    "expected_asin": "B002UZMLXM"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [M4B] [128kbps] [Unabridged] Narrated by Nick Podehl",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Nick Podehl"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) Read by Tim Gerard Reynolds [B00I2VWW5U] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Tim Gerard Reynolds",
+    "expected_asin": "B00I2VWW5U"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [M4B] [128kbps] [Unabridged] Narrated by Tim Gerard Reynolds",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Tim Gerard Reynolds"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Pierce Brown - Red Rising (2014) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) Read by Jefferson Mays [B073H9PF2D] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Jefferson Mays",
+    "expected_asin": "B073H9PF2D"
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [M4B] [128kbps] [Unabridged] Narrated by Jefferson Mays",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Jefferson Mays"
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) Read by Ray Porter [B01L082HJ2] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Ray Porter",
+    "expected_asin": "B01L082HJ2"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [M4B] [128kbps] [Unabridged] Narrated by Ray Porter",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Ray Porter"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Dennis E Taylor - We Are Legion We Are Bob (2016) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) Read by Jeff Hays [B08V8B2CGV] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Jeff Hays",
+    "expected_asin": "B08V8B2CGV"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [M4B] [128kbps] [Unabridged] Narrated by Jeff Hays",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Jeff Hays"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl (2020) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) Read by Travis Baldree [B07XTNWRFF] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Travis Baldree",
+    "expected_asin": "B07XTNWRFF"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [M4B] [128kbps] [Unabridged] Narrated by Travis Baldree",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Travis Baldree"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Will Wight - Unsouled (2016) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) Read by Steven Pacey [B014LL6R5U] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Steven Pacey",
+    "expected_asin": "B014LL6R5U"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [M4B] [128kbps] [Unabridged] Narrated by Steven Pacey",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Steven Pacey"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Joe Abercrombie - The Blade Itself (2006) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) Read by Kate Reading [B0036NHZ10] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Kate Reading",
+    "expected_asin": "B0036NHZ10"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [M4B] [128kbps] [Unabridged] Narrated by Kate Reading",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Kate Reading"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robert Jordan - The Eye of the World (1990) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) Read by George Guidall [B0055274U2] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "George Guidall",
+    "expected_asin": "B0055274U2"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [M4B] [128kbps] [Unabridged] Narrated by George Guidall",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "George Guidall"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neil Gaiman - American Gods (2001) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) Read by Nigel Planer [B002V8L6I2] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Nigel Planer",
+    "expected_asin": "B002V8L6I2"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [M4B] [128kbps] [Unabridged] Narrated by Nigel Planer",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Nigel Planer"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Terry Pratchett - Guards Guards (1989) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) Read by Steven Weber [B019WPM4ZM] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Steven Weber",
+    "expected_asin": "B019WPM4ZM"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [M4B] [128kbps] [Unabridged] Narrated by Steven Weber",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Steven Weber"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Stephen King - It (1986) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) Read by Andy Serkis [B0994L153M] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Andy Serkis",
+    "expected_asin": "B0994L153M"
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [M4B] [128kbps] [Unabridged] Narrated by Andy Serkis",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Andy Serkis"
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "J R R Tolkien - The Fellowship of the Ring (1954) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) Read by Jon Lindstrom [B01CUKULGA] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Jon Lindstrom",
+    "expected_asin": "B01CUKULGA"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [M4B] [128kbps] [Unabridged] Narrated by Jon Lindstrom",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Jon Lindstrom"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Blake Crouch - Dark Matter (2016) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) Read by Luke Daniels [B00P0277C2] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Luke Daniels",
+    "expected_asin": "B00P0277C2"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [M4B] [128kbps] [Unabridged] Narrated by Luke Daniels",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Luke Daniels"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Liu Cixin - The Three-Body Problem (2014) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) Read by Kevin R Free [B076XSGP65] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Kevin R Free",
+    "expected_asin": "B076XSGP65"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [M4B] [128kbps] [Unabridged] Narrated by Kevin R Free",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Kevin R Free"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Martha Wells - All Systems Red (2017) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) Read by Michael Page [B002V8M26M] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Michael Page",
+    "expected_asin": "B002V8M26M"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [M4B] [128kbps] [Unabridged] Narrated by Michael Page",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Michael Page"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Scott Lynch - The Lies of Locke Lamora (2006) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) Read by Paul Boehmer [B0036GR8A0] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false,
+    "expected_chaptered": true,
+    "expected_narrator": "Paul Boehmer",
+    "expected_asin": "B0036GR8A0"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [M4B] [128kbps] [Unabridged] Narrated by Paul Boehmer",
+    "expected_quality_id": "m4b_hq",
+    "expected_abridged": false,
+    "expected_chaptered": false,
+    "expected_narrator": "Paul Boehmer"
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [MP3] [320kbps] [Unabridged] -AUDIOGRP",
+    "expected_quality_id": "mp3_320",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [MP3] [192kbps] [Abridged]",
+    "expected_quality_id": "mp3_192",
+    "expected_abridged": true,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [MP3] [128kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_128",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [MP3] [64kbps] [Unabridged] Audiobook",
+    "expected_quality_id": "mp3_64",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Robin Hobb - Assassins Apprentice (1995) [FLAC] [Lossless] [Unabridged] Audiobook",
+    "expected_quality_id": "flac_audiobook",
+    "expected_abridged": false,
+    "expected_chaptered": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Andy Weir - The Martian (2014) [OPUS] [64kbps] [Unabridged]",
+    "expected_quality_id": "opus",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Frank Herbert - Dune Messiah (1969) [OPUS] [96kbps] [Unabridged]",
+    "expected_quality_id": "opus",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Neal Stephenson - Snow Crash (1992) [M4A] [128kbps] [Unabridged]",
+    "expected_quality_id": "aac_m4a",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "William Gibson - Neuromancer (1984) [AAC] [128kbps] [Unabridged]",
+    "expected_quality_id": "aac_m4a",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Isaac Asimov - Foundation (1951) [OGG] [128kbps] [Unabridged]",
+    "expected_quality_id": "ogg_vorbis",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Douglas Adams - Hitchhikers Guide (1979) [M4B] [Chapters] [Full Cast]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false
+  },
+  {
+    "kind": "audiobook",
+    "release": "Walter Moers - Die 13 Leben (1999) [German] [M4B] [Chaptered] [Unabridged]",
+    "expected_quality_id": "m4b_chaptered",
+    "expected_abridged": false
+  },
+  {
+    "kind": "ebook",
+    "release": "Brandon Sanderson - The Way of Kings (2010) [EPUB]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Andy Weir - Project Hail Mary (2021) [AZW3]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Frank Herbert - Dune (1965) [MOBI]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Patrick Rothfuss - The Name of the Wind (2007) [PDF]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Neil Gaiman - The Sandman Vol 1 [CBZ]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Alan Moore - Watchmen [CBR]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Pierce Brown - Red Rising [EPUB] [Retail eBook]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "James S A Corey - Leviathan Wakes (2011) [KFX]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Stephen King - It (1986) [FB2]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Isaac Asimov - Foundation [DJVU]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Terry Pratchett - Guards Guards (eBook)",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Joe Abercrombie - The Blade Itself [e-Book]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Blake Crouch - Dark Matter.epub",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Martha Wells - All Systems Red.pdf",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Liu Cixin - The Three-Body Problem.azw3",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Robin Hobb - Assassins Apprentice.mobi",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Scott Lynch - The Lies of Locke Lamora [EPUB/MOBI]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Will Wight - Unsouled (2016) [Retail EPUB]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Matt Dinniman - Dungeon Crawler Carl [EPUB]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Dennis E Taylor - We Are Legion [PDF]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "Robert Jordan - The Eye of the World [AZW]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "ebook",
+    "release": "J R R Tolkien - The Hobbit [EPUB] [7020]",
+    "expected_quality_id": "rejected_ebook"
+  },
+  {
+    "kind": "music",
+    "release": "Pink Floyd - The Dark Side of the Moon (1973) [Vinyl] [24bit-96kHz] [FLAC]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Daft Punk - Random Access Memories (2013) [24bit-88kHz] [FLAC]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Radiohead - Complete Discography (1993-2016) [MP3] [320kbps]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Taylor Swift - Anti-Hero [CD Single] [FLAC]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Hans Zimmer - Interstellar OST (2014) [FLAC]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "John Williams - Star Wars Original Soundtrack (1977) [MP3] [320kbps]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Metallica - Live at Wembley (1992) [Bootleg] [MP3]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Queen - Greatest Hits (1981) [Vinyl] [FLAC]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "Nirvana - Nevermind [Remix EP] [MP3] [320kbps]",
+    "expected_quality_id": "rejected_music"
+  },
+  {
+    "kind": "music",
+    "release": "VA - Summer Hits 2024 [WEB-FLAC EP]",
+    "expected_quality_id": "rejected_music"
+  }
+]

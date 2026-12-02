@@ -18,6 +18,7 @@ dependencies = [
     "fastapi>=0.115,<1",
     "greenlet>=3.1,<4",
     "httpx>=0.28,<1",
+    "mutagen>=1.47,<2",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.7,<3",
     "pyyaml>=6.0,<7",
@@ -67,6 +68,7 @@ module = [
     "authlib.*",
     "argon2.*",
     "defusedxml.*",
+    "mutagen.*",
 ]
 ignore_missing_imports = true
 

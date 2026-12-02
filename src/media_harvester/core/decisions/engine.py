@@ -97,6 +97,9 @@ class DecisionEngine:
             mult = 1.0
             if qdef.sizing_mode == "mb_per_minute":
                 mult = context.duration_minutes or qdef.fallback_runtime_minutes or 0.0
+            elif qdef.sizing_mode == "mb_per_hour":
+                rt = context.duration_minutes or qdef.fallback_runtime_minutes or 0.0
+                mult = rt / 60.0
             if mult > 0.0:
                 target_mb = qdef.preferred_size * mult
                 actual_mb = cand.size_bytes / 1_048_576.0

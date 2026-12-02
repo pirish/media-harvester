@@ -96,7 +96,7 @@ def require_media_access(media_type: str, *, write: bool = False) -> Callable[..
     return _dep
 
 
-async def get_calendar_principal(request: Request) -> Principal:
+async def _authenticate_calendar_principal(request: Request, media_type: str) -> Principal:
     """Authenticate read-only .ics calendar feed (header, session, OR ?apikey= query param)."""
     db, auth_service, auth_provider, authz = _get_auth_components(request)
     principal: Principal | None = None
@@ -119,12 +119,26 @@ async def get_calendar_principal(request: Request) -> Principal:
             detail="Authentication required",
         )
     try:
-        authz.require_media(principal, "movies", write=False)
+        authz.require_media(principal, media_type, write=False)
     except UnauthorizedError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     except ForbiddenError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     return principal
+
+
+def require_calendar_access(media_type: str) -> Callable[..., Any]:
+    """Dependency factory for read-only `.ics` calendar feeds scoped to `media_type`."""
+
+    async def _dep(request: Request) -> Principal:
+        return await _authenticate_calendar_principal(request, media_type)
+
+    return _dep
+
+
+async def get_calendar_principal(request: Request) -> Principal:
+    """Backward-compatible Movies `.ics` calendar principal dependency."""
+    return await _authenticate_calendar_principal(request, "movies")
 
 
 def check_settings_access(

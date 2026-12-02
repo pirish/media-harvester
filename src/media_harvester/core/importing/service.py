@@ -112,6 +112,10 @@ DomainImportContextResolver = Callable[
     [MediaType, str | None, Path, Path, ParsedReleaseInfo],
     Awaitable[DomainImportContext | None],
 ]
+DomainCompletedDownloadImporter = Callable[
+    [TrackedDownloadDTO],
+    Awaitable[ImportResultDTO],
+]
 PostImportListener = Callable[[PostImportPayload], Awaitable[None]]
 PostRenameListener = Callable[[PostRenamePayload], Awaitable[None]]
 
@@ -260,8 +264,21 @@ class ImportPipelineService:
             stability_check_ms=config.import_stability_check_ms,
         )
         self._context_resolvers: dict[MediaType, DomainImportContextResolver] = {}
+        self._domain_importers: dict[MediaType, DomainCompletedDownloadImporter] = {}
         self._post_import_listeners: dict[MediaType, list[PostImportListener]] = {}
         self._post_rename_listeners: dict[MediaType, list[PostRenameListener]] = {}
+
+    @property
+    def transfer_engine(self) -> SafeFileTransferEngine:
+        return self._transfer
+
+    def register_domain_importer(
+        self,
+        media_type: MediaType,
+        importer: DomainCompletedDownloadImporter,
+    ) -> None:
+        """Register a cohesive domain-owned completed-download importer (e.g., audiobooks)."""
+        self._domain_importers[media_type] = importer
 
     def register_import_context_resolver(
         self,
@@ -580,12 +597,24 @@ class ImportPipelineService:
 
     # --- Automated Completed Download Import (Feature 004 Listener) ---
 
+    async def set_download_blocked_status(
+        self,
+        download_id: str,
+        *,
+        status: Literal["import_blocked", "manual_import_required"],
+        warning: str,
+    ) -> None:
+        await self._set_download_blocked_status(download_id, status=status, warning=warning)
+
     async def handle_completed_download(
         self,
         tracked: TrackedDownloadDTO,
     ) -> ImportResultDTO:
         """Validate & safely import a completed download handed off from Feature 004."""
         media_type = tracked.media_type
+        domain_importer = self._domain_importers.get(media_type)
+        if domain_importer is not None:
+            return await domain_importer(tracked)
         local_raw = tracked.mapped_local_path or tracked.remote_output_path or ""
         if not local_raw.strip():
             msg = "Completed download has no local or mapped output path."

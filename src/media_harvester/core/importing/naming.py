@@ -91,16 +91,16 @@ def _format_token_value(value: Any, modifier: str | None) -> str:
     if mod_lower == "clean":
         return _MULTI_SPACE_RE.sub(" ", _CLEAN_RE.sub(" ", text)).strip()
 
-    # Numeric zero-padding like `00` or `02d` or `03d`
-    pad_match = re.fullmatch(r"0(\d+)d?", mod_lower)
-    if pad_match:
-        width = int(pad_match.group(1))
+    # Numeric zero-padding like `00`, `000`, `02d`, or `03d`
+    if set(mod_lower) == {"0"} and len(mod_lower) >= 2:
+        width = len(mod_lower)
         try:
             return f"{int(float(text)):0{width}d}"
         except ValueError:
             return text
-    if set(mod_lower) == {"0"} and len(mod_lower) >= 2:
-        width = len(mod_lower)
+    pad_match = re.fullmatch(r"0([1-9]\d*)d?", mod_lower)
+    if pad_match:
+        width = int(pad_match.group(1))
         try:
             return f"{int(float(text)):0{width}d}"
         except ValueError:
