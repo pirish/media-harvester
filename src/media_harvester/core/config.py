@@ -200,6 +200,20 @@ class InstanceConfig(BaseSettings):
     notification_max_retry_attempts: int = Field(default=3, ge=1, le=10)
     notification_delivery_retention_days: int = Field(default=30, ge=1, le=365)
 
+    # Feature 012: Multi-Instance Fleet Federation, Shared Config Sync, Redis Queue & Metrics
+    shared_config_source: str | None = Field(default=None)
+    shared_config_sync_interval_seconds: int = Field(default=300, ge=15, le=86400)
+    sync_secret_allowed_dirs: list[str] = Field(default_factory=lambda: ["/run/secrets"])
+
+    peer_instances: list[dict[str, Any]] = Field(default_factory=list)
+    peer_health_poll_interval_seconds: float = Field(default=30.0, ge=2.0, le=600.0)
+    peer_health_timeout_seconds: float = Field(default=2.0, gt=0.1, le=30.0)
+
+    task_queue_redis_url: SecretStr | None = Field(default=None)
+
+    metrics_enabled: bool = Field(default=False)
+    metrics_public: bool = Field(default=False)
+
     @classmethod
     def settings_customise_sources(
         cls,
@@ -226,6 +240,49 @@ class InstanceConfig(BaseSettings):
     @classmethod
     def _validate_enabled_media_types(cls, value: Any) -> tuple[MediaType, ...]:
         return _parse_media_types(value)
+
+    @field_validator("sync_secret_allowed_dirs", mode="before")
+    @classmethod
+    def _validate_sync_secret_allowed_dirs(cls, value: Any) -> list[str]:
+        if value is None or value == "":
+            return ["/run/secrets"]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.startswith("["):
+                loaded = json.loads(stripped)
+                if not isinstance(loaded, list):
+                    raise ValueError("sync_secret_allowed_dirs JSON value must be a list")
+                return [str(x).strip() for x in loaded if str(x).strip()]
+            return [p.strip() for p in stripped.split(",") if p.strip()]
+        if isinstance(value, (list, tuple, set)):
+            return [str(x).strip() for x in value if str(x).strip()]
+        raise ValueError("sync_secret_allowed_dirs must be a list or comma-separated paths")
+
+    @field_validator("peer_instances", mode="before")
+    @classmethod
+    def _validate_peer_instances(cls, value: Any) -> list[dict[str, Any]]:
+        if value is None or value == "":
+            return []
+        if isinstance(value, str):
+            loaded = json.loads(value.strip())
+            if not isinstance(loaded, list):
+                raise ValueError("peer_instances JSON string must decode to a list")
+            return [dict(item) for item in loaded if isinstance(item, dict)]
+        if isinstance(value, list):
+            return [
+                item.model_dump(mode="json") if hasattr(item, "model_dump") else dict(item)
+                for item in value
+                if isinstance(item, dict) or hasattr(item, "model_dump")
+            ]
+        raise ValueError("peer_instances must be a list of peer configuration objects")
+
+    @property
+    def effective_sync_secret_allowed_dirs(self) -> tuple[Path, ...]:
+        dirs = [Path(p) for p in self.sync_secret_allowed_dirs if p.strip()]
+        local_secrets = self.data_dir / "secrets"
+        if local_secrets not in dirs:
+            dirs.append(local_secrets)
+        return tuple(dirs)
 
     @field_validator("base_url")
     @classmethod

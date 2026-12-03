@@ -1,0 +1,37 @@
+# Shared declarative infrastructure manifest synced across all 5 dedicated fleet instances.
+# Secret placeholders support `${ENV_VAR}` and allowlist-sandboxed `file:///run/secrets/...`.
+version: 1
+on_missing: disable
+
+download_clients:
+  - sync_id: qbit-primary
+    plugin_id: qbittorrent
+    display_name: "Primary qBittorrent"
+    priority: 10
+    settings:
+      base_url: "http://qbittorrent:8080"
+      username: "admin"
+      password: "${QBIT_PASSWORD}"
+
+  - sync_id: sab-primary
+    plugin_id: sabnzbd
+    display_name: "Primary SABnzbd"
+    priority: 20
+    settings:
+      base_url: "http://sabnzbd:8080"
+      api_key: "${SAB_API_KEY}"
+
+indexers:
+  - sync_id: prowlarr-torznab
+    plugin_id: torznab
+    display_name: "Prowlarr Torznab"
+    priority: 15
+    settings:
+      base_url: "http://prowlarr:9696/1/api"
+      api_key: "${TORZNAB_API_KEY}"
+
+remote_path_mappings:
+  - sync_id: qbit-downloads
+    host: "qbittorrent"
+    remote_path: "/downloads"
+    local_path: "/downloads"

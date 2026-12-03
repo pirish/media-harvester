@@ -28,6 +28,11 @@ from media_harvester.core.downloads.health import DownloadPathsHealthCheck
 from media_harvester.core.downloads.models import TrackedDownloadDTO
 from media_harvester.core.downloads.service import DownloadOrchestrationService
 from media_harvester.core.events import EventBus
+from media_harvester.core.fleet.peers import PeerHealthService
+from media_harvester.core.fleet.sync import (
+    SharedConfigSyncHealthCheck,
+    SharedConfigSyncService,
+)
 from media_harvester.core.health.service import (
     AuthProviderHealthCheck,
     DatabaseConnectivityCheck,
@@ -44,6 +49,7 @@ from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
 from media_harvester.core.notifications.service import NotificationService
+from media_harvester.core.observability import MetricsService, build_observability_router
 from media_harvester.core.plugins.builtins import BUILTIN_PLUGINS
 from media_harvester.core.plugins.contracts import (
     ApiCompatPlugin,
@@ -240,6 +246,25 @@ def create_app(
     )
     event_bus.add_listener(notification_service.handle_system_event)
 
+    shared_sync_service = SharedConfigSyncService(
+        config=config,
+        db=db,
+        registry=resolved_plugin_registry,
+        plugin_service=plugin_service,
+        event_bus=event_bus,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    peer_health_service = PeerHealthService(
+        config=config,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    metrics_service = MetricsService(
+        config=config,
+        db=db,
+        peer_health_service=peer_health_service,
+    )
+    event_bus.add_listener(metrics_service.handle_system_event)
+
     movies_service: Any = None
     if module_registry.is_enabled("movies"):
         from media_harvester.media.movies.health import MoviesHealthCheck
@@ -432,6 +457,7 @@ def create_app(
             PluginInstancesHealthCheck(db=db, service=plugin_service),
             DownloadPathsHealthCheck(db=db),
             ImportPipelineHealthCheck(db=db),
+            SharedConfigSyncHealthCheck(config=config, db=db),
         ],
     )
     if module_registry.is_enabled("movies"):
@@ -497,6 +523,26 @@ def create_app(
                 max_attempts=config.task_default_max_attempts,
             )
         )
+        if shared_sync_service.enabled:
+
+            async def _run_shared_config_sync() -> None:
+                await shared_sync_service.run_sync(trigger="scheduled")
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="core.shared_config_sync",
+                    display_name="Shared Infrastructure Config Sync",
+                    handler=_run_shared_config_sync,
+                    media_type="core",
+                    interval_seconds=config.shared_config_sync_interval_seconds,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=1,
+                )
+            )
+            await shared_sync_service.run_sync(trigger="startup")
+
+        await peer_health_service.start()
 
         await task_runner.register(
             ScheduledTaskDefinition(
@@ -813,6 +859,7 @@ def create_app(
         try:
             yield
         finally:
+            await peer_health_service.stop()
             await notification_service.shutdown()
             await task_runner.stop()
             await db.dispose()
@@ -848,6 +895,9 @@ def create_app(
     app.state.decision_service = decision_service
     app.state.import_service = import_service
     app.state.notification_service = notification_service
+    app.state.shared_sync_service = shared_sync_service
+    app.state.peer_health_service = peer_health_service
+    app.state.metrics_service = metrics_service
     if movies_service is not None:
         app.state.movies_service = movies_service
     if audiobooks_service is not None:
@@ -872,9 +922,17 @@ def create_app(
             request_id=req_id,
             instance_id=config.instance_id,
         )
+        req_started = time.monotonic()
         try:
             response = await call_next(request)
         except Exception as exc:
+            if config.metrics_enabled:
+                metrics_service.record_http_request(
+                    method=request.method,
+                    path=request.url.path,
+                    status_code=500,
+                    duration_seconds=time.monotonic() - req_started,
+                )
             logger.exception(
                 "unhandled_request_error",
                 path=redact_string(str(request.url)),
@@ -891,6 +949,14 @@ def create_app(
         finally:
             structlog.contextvars.unbind_contextvars("request_id")
 
+        if config.metrics_enabled and request.url.path != "/metrics":
+            metrics_service.record_http_request(
+                method=request.method,
+                path=request.url.path,
+                status_code=response.status_code,
+                duration_seconds=time.monotonic() - req_started,
+            )
+
         if request.url.path.startswith("/api/v1/") and request.url.query:
             logger.info(
                 "http_request",
@@ -902,6 +968,9 @@ def create_app(
         response.headers["X-Request-Id"] = req_id
         response.headers["X-Harvester-Instance-Id"] = config.instance_id
         return response
+
+    # Mount root production probes (/healthz, /readyz) & opt-in /metrics before SPA fallback
+    app.include_router(build_observability_router())
 
     # Mount core /api/v1 routes
     app.include_router(build_core_api_router())

@@ -86,6 +86,34 @@ def serve(
     uvicorn.run(fastapi_app, host=cfg.host, port=cfg.port)
 
 
+@app.command()
+def worker(
+    config_file: Path | None = typer.Option(
+        None, "--config", "-c", help="YAML or TOML config file"
+    ),
+    enabled_media_types: str | None = typer.Option(
+        None, "--media-types", help="Comma-separated media types (movies,audiobooks,tv,music,books)"
+    ),
+    instance_id: str | None = typer.Option(None, "--instance-id"),
+    instance_name: str | None = typer.Option(None, "--instance-name"),
+    host: str | None = typer.Option(None, "--host"),
+    port: int | None = typer.Option(None, "--port"),
+    data_dir: Path | None = typer.Option(None, "--data-dir"),
+) -> None:
+    """Start Media Harvester in dedicated worker mode (with /healthz, /readyz, /metrics)."""
+    serve(
+        config_file=config_file,
+        enabled_media_types=enabled_media_types,
+        instance_id=instance_id,
+        instance_name=instance_name,
+        host=host,
+        port=port,
+        data_dir=data_dir,
+        auth_mode=None,
+        process_role="worker",
+    )
+
+
 @db_app.command("migrate")
 def db_migrate(
     config_file: Path | None = typer.Option(None, "--config", "-c"),

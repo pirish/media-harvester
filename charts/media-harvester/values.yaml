@@ -168,6 +168,23 @@ config:
     maxRetryAttempts: 3
     deliveryRetentionDays: 30
 
+  fleet:
+    # -- Declarative Shared Infrastructure Config Sync source (local YAML/JSON path or read-only HTTP URL).
+    sharedConfigSource: ""
+    sharedConfigSyncIntervalSeconds: 300
+    syncSecretAllowedDirs:
+      - "/run/secrets"
+    # -- Optional list of peer instances for cross-instance header switcher.
+    peerInstances: []
+    peerHealthPollIntervalSeconds: 30.0
+    peerHealthTimeoutSeconds: 2.0
+
+  metrics:
+    # -- Enable Prometheus /metrics exposition endpoint (disabled by default).
+    enabled: false
+    # -- Keep false (default) to require admin/API-key auth on /metrics; set true on trusted internal networks.
+    public: false
+
   # -- Arbitrary additional keys merged verbatim into config.yaml (forward-compatible for future options)
   extraConfig: {}
 
@@ -188,6 +205,8 @@ secret:
   adminPassword: ""
   authOidcClientSecret: ""
   pluginHttpProxyUrl: ""
+  # -- Optional Redis broker URL when config.taskQueue.backend=redis (stored in Secret, never ConfigMap)
+  taskQueueRedisUrl: ""
   # -- Additional secret environment variables (`KEY: value`) added to the chart-managed Secret
   extraSecretEnv: {}
 

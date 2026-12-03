@@ -1,0 +1,19 @@
+http://movies.home.lan {
+  reverse_proxy movies-harvester:8989
+}
+
+http://audiobooks.home.lan {
+  reverse_proxy audiobooks-harvester:8989
+}
+
+http://tv.home.lan {
+  reverse_proxy tv-harvester:8989
+}
+
+http://music.home.lan {
+  reverse_proxy music-harvester:8989
+}
+
+http://books.home.lan {
+  reverse_proxy books-harvester:8989
+}

@@ -59,6 +59,7 @@ class BootstrapResponse(BaseModel):
     enabled_media_types: list[MediaType]
     workspaces: list[MediaModuleDescriptor]
     principal: PrincipalSummaryResponse
+    has_peers: bool = False
 
 
 class SystemStatusResponse(BaseModel):
@@ -251,6 +252,9 @@ class PluginInstanceResponse(BaseModel):
     execution_policy: PluginExecutionPolicy | None = None
     status: PluginInstanceStatus
     health: PluginHealthStateResponse
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -497,6 +501,9 @@ class RemotePathMappingResponse(BaseModel):
     host: str
     remote_path: str
     local_path: str
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

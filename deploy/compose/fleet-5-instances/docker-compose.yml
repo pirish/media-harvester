@@ -1,0 +1,114 @@
+# Topology 2: Full 5-Instance Dedicated Fleet + PostgreSQL Schema Isolation + Shared Config Sync + Peer Switcher + Caddy
+# Usage:
+#   export POSTGRES_PASSWORD=harvester-secret
+#   export QBIT_PASSWORD=qbit-secret
+#   export SAB_API_KEY=sab-secret
+#   export TORZNAB_API_KEY=torznab-secret
+#   docker compose up -d
+
+x-harvester-common: &harvester-common
+  image: ghcr.io/media-harvester/media-harvester:latest
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  volumes:
+    - ./shared-infra.yaml:/etc/media-harvester/shared-infra.yaml:ro
+    - /mnt/media:/media
+    - /mnt/downloads:/downloads
+  healthcheck:
+    test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8989/readyz')\""]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
+x-fleet-env: &fleet-env
+  HARVESTER_DATABASE_URL: "postgresql+asyncpg://harvester:${POSTGRES_PASSWORD:-harvester}@postgres:5432/harvester"
+  HARVESTER_SHARED_CONFIG_SOURCE: "/etc/media-harvester/shared-infra.yaml"
+  HARVESTER_SHARED_CONFIG_SYNC_INTERVAL_SECONDS: "300"
+  HARVESTER_METRICS_ENABLED: "true"
+  HARVESTER_METRICS_PUBLIC: "false"
+  QBIT_PASSWORD: "${QBIT_PASSWORD:-change-me}"
+  SAB_API_KEY: "${SAB_API_KEY:-change-me}"
+  TORZNAB_API_KEY: "${TORZNAB_API_KEY:-change-me}"
+  HARVESTER_PEER_INSTANCES: >-
+    [
+      {"instance_id":"movies","display_name":"Movies","media_types":["movies"],"public_url":"http://movies.home.lan","internal_health_url":"http://movies-harvester:8989"},
+      {"instance_id":"audiobooks","display_name":"Audiobooks","media_types":["audiobooks"],"public_url":"http://audiobooks.home.lan","internal_health_url":"http://audiobooks-harvester:8989"},
+      {"instance_id":"tv","display_name":"TV Series","media_types":["tv"],"public_url":"http://tv.home.lan","internal_health_url":"http://tv-harvester:8989"},
+      {"instance_id":"music","display_name":"Music","media_types":["music"],"public_url":"http://music.home.lan","internal_health_url":"http://music-harvester:8989"},
+      {"instance_id":"books","display_name":"Books","media_types":["books"],"public_url":"http://books.home.lan","internal_health_url":"http://books-harvester:8989"}
+    ]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: harvester
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-harvester}"
+      POSTGRES_DB: harvester
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harvester -d harvester"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  movies-harvester:
+    <<: *harvester-common
+    environment:
+      <<: *fleet-env
+      HARVESTER_INSTANCE_ID: "movies"
+      HARVESTER_INSTANCE_NAME: "Movies Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "movies"
+      HARVESTER_DB_SCHEMA: "harvester_movies"
+
+  audiobooks-harvester:
+    <<: *harvester-common
+    environment:
+      <<: *fleet-env
+      HARVESTER_INSTANCE_ID: "audiobooks"
+      HARVESTER_INSTANCE_NAME: "Audiobooks Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "audiobooks"
+      HARVESTER_DB_SCHEMA: "harvester_audiobooks"
+
+  tv-harvester:
+    <<: *harvester-common
+    environment:
+      <<: *fleet-env
+      HARVESTER_INSTANCE_ID: "tv"
+      HARVESTER_INSTANCE_NAME: "TV Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "tv"
+      HARVESTER_DB_SCHEMA: "harvester_tv"
+
+  music-harvester:
+    <<: *harvester-common
+    environment:
+      <<: *fleet-env
+      HARVESTER_INSTANCE_ID: "music"
+      HARVESTER_INSTANCE_NAME: "Music Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "music"
+      HARVESTER_DB_SCHEMA: "harvester_music"
+
+  books-harvester:
+    <<: *harvester-common
+    environment:
+      <<: *fleet-env
+      HARVESTER_INSTANCE_ID: "books"
+      HARVESTER_INSTANCE_NAME: "Books Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "books"
+      HARVESTER_DB_SCHEMA: "harvester_books"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+
+volumes:
+  pgdata:

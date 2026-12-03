@@ -6,6 +6,7 @@ from media_harvester.core.config import InstanceConfig
 from media_harvester.core.db.engine import DatabaseManager
 from media_harvester.core.tasks.contracts import TaskQueueBackend
 from media_harvester.core.tasks.database_queue import DatabaseTaskQueue
+from media_harvester.core.tasks.redis_queue import RedisTaskQueueBackend
 
 TaskQueueFactory = Callable[[InstanceConfig, DatabaseManager], TaskQueueBackend]
 
@@ -16,6 +17,7 @@ class TaskQueueRegistry:
     def __init__(self) -> None:
         self._factories: dict[str, TaskQueueFactory] = {
             "database": lambda _cfg, db: DatabaseTaskQueue(db),
+            "redis": lambda cfg, db: RedisTaskQueueBackend(config=cfg, db=db),
         }
 
     def register(self, name: str, factory: TaskQueueFactory) -> None:

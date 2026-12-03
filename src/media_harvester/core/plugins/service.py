@@ -17,7 +17,7 @@ from media_harvester.core.config import InstanceConfig, MediaType
 from media_harvester.core.crypto import PLAINTEXT_PREFIX, SecretCipher
 from media_harvester.core.db.base import utcnow
 from media_harvester.core.db.engine import DatabaseManager
-from media_harvester.core.db.models import PluginHealthState, PluginInstance
+from media_harvester.core.db.models import PluginHealthState, PluginInstance, SharedSyncBinding
 from media_harvester.core.logging import get_secret_registry, redact_string
 from media_harvester.core.plugins.contracts import (
     BasePlugin,
@@ -48,6 +48,14 @@ class PluginNotFoundError(LookupError):
     """Raised when a plugin_id or instance_id does not exist."""
 
 
+class ManagedResourceConflictError(RuntimeError):
+    """Raised when attempting to overwrite or delete a Shared Sync locked field/resource (409)."""
+
+    def __init__(self, message: str, *, locked_fields: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.locked_fields = locked_fields or []
+
+
 class PluginConfigValidationError(ValueError):
     """Raised when plugin settings fail Pydantic v2 schema validation."""
 
@@ -72,6 +80,9 @@ class PluginInstanceDTO(BaseModel):
     execution_policy: PluginExecutionPolicy | None = None
     status: PluginInstanceStatus
     health: PluginHealthStateDTO
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = []
     created_at: datetime
     updated_at: datetime
 
@@ -279,6 +290,7 @@ class PluginInstanceService:
         self,
         row: PluginInstance,
         health_row: PluginHealthState | None,
+        sync_binding: SharedSyncBinding | None = None,
     ) -> PluginInstanceDTO:
         plugin_cls = self._registry.get_plugin_class(row.plugin_id)
         secret_fields = (
@@ -296,6 +308,15 @@ class PluginInstanceService:
         )
         media_types = cast(list[MediaType], json.loads(row.media_types_json or "[]"))
         tags = [str(t) for t in json.loads(row.tags_json or "[]")]
+        managed_by: str | None = None
+        sync_id: str | None = None
+        locked_fields: list[str] = []
+        if sync_binding is not None and sync_binding.status == "active":
+            managed_by = sync_binding.managed_by
+            sync_id = sync_binding.sync_id
+            raw_locked = json.loads(sync_binding.locked_fields_json or "[]")
+            if isinstance(raw_locked, list):
+                locked_fields = [str(f) for f in raw_locked]
         return PluginInstanceDTO(
             instance_id=row.instance_id,
             plugin_id=row.plugin_id,
@@ -310,6 +331,9 @@ class PluginInstanceService:
             execution_policy=policy,
             status=self._compute_status(row),
             health=health_row_to_dto(health_row, row.instance_id),
+            managed_by=managed_by,
+            sync_id=sync_id,
+            locked_fields=locked_fields,
             created_at=row.created_at,
             updated_at=row.updated_at,
         )
@@ -385,6 +409,16 @@ class PluginInstanceService:
         await session.commit()
         return self._row_to_dto(row, health)
 
+    async def _get_active_sync_binding(
+        self, session: AsyncSession, instance_id: str
+    ) -> SharedSyncBinding | None:
+        stmt = select(SharedSyncBinding).where(
+            SharedSyncBinding.target_id == instance_id,
+            SharedSyncBinding.resource_type != "remote_path_mapping",
+            SharedSyncBinding.status == "active",
+        )
+        return (await session.execute(stmt)).scalar_one_or_none()
+
     async def get_instance(
         self, session: AsyncSession, instance_id: str
     ) -> PluginInstanceDTO | None:
@@ -392,7 +426,8 @@ class PluginInstanceService:
         if row is None:
             return None
         health = await session.get(PluginHealthState, instance_id)
-        return self._row_to_dto(row, health)
+        binding = await self._get_active_sync_binding(session, instance_id)
+        return self._row_to_dto(row, health, binding)
 
     async def list_instances(
         self,
@@ -413,9 +448,21 @@ class PluginInstanceService:
         health_rows = (await session.execute(select(PluginHealthState))).scalars().all()
         health_map = {h.instance_id: h for h in health_rows}
 
+        binding_rows = (
+            await session.execute(
+                select(SharedSyncBinding).where(
+                    SharedSyncBinding.resource_type != "remote_path_mapping",
+                    SharedSyncBinding.status == "active",
+                )
+            )
+        ).scalars().all()
+        binding_map = {b.target_id: b for b in binding_rows}
+
         result: list[PluginInstanceDTO] = []
         for row in rows:
-            dto = self._row_to_dto(row, health_map.get(row.instance_id))
+            dto = self._row_to_dto(
+                row, health_map.get(row.instance_id), binding_map.get(row.instance_id)
+            )
             if media_type is not None and dto.media_types and media_type not in dto.media_types:
                 continue
             if principal is not None and not self.rbac.can_view_instance(
@@ -438,10 +485,46 @@ class PluginInstanceService:
         settings: dict[str, Any] | None = None,
         execution_policy: PluginExecutionPolicy | None = None,
         update_execution_policy: bool = False,
+        allow_managed_mutation: bool = False,
     ) -> PluginInstanceDTO | None:
         row = await session.get(PluginInstance, instance_id)
         if row is None:
             return None
+
+        binding = await self._get_active_sync_binding(session, instance_id)
+        if binding is not None and not allow_managed_mutation and settings is not None:
+            raw_locked = json.loads(binding.locked_fields_json or "[]")
+            locked_keys = {
+                str(f).removeprefix("settings.")
+                for f in (raw_locked if isinstance(raw_locked, list) else [])
+                if str(f).startswith("settings.")
+            }
+            plugin_cls_chk = self._registry.get_plugin_class(row.plugin_id)
+            secret_fields_chk = (
+                get_secret_field_names(plugin_cls_chk.config_schema)
+                if plugin_cls_chk is not None
+                else frozenset()
+            )
+            existing_plain_chk = self._decrypt_stored_settings(
+                self._stored_settings_dict(row), secret_fields_chk
+            )
+            violated: list[str] = []
+            for key, incoming_val in settings.items():
+                if key not in locked_keys:
+                    continue
+                if key in secret_fields_chk and incoming_val in (None, "", SECRET_MASK):
+                    continue
+                existing_val = existing_plain_chk.get(key)
+                if str(incoming_val) != str(existing_val):
+                    violated.append(f"settings.{key}")
+            if violated:
+                raise ManagedResourceConflictError(
+                    "Resource is managed by Shared Sync; modify centrally managed connection "
+                    f"fields in the shared manifest instead (locked: {', '.join(violated)}). "
+                    "Local overrides (enabled, priority, tags, media_types, category) remain "
+                    "editable.",
+                    locked_fields=violated,
+                )
 
         if settings is not None:
             plugin_cls = self._registry.get_plugin_class(row.plugin_id)
@@ -475,12 +558,25 @@ class PluginInstanceService:
         row.updated_at = utcnow()
         await session.commit()
         health = await session.get(PluginHealthState, instance_id)
-        return self._row_to_dto(row, health)
+        return self._row_to_dto(row, health, binding)
 
-    async def delete_instance(self, session: AsyncSession, instance_id: str) -> bool:
+    async def delete_instance(
+        self,
+        session: AsyncSession,
+        instance_id: str,
+        *,
+        allow_managed_mutation: bool = False,
+    ) -> bool:
         row = await session.get(PluginInstance, instance_id)
         if row is None:
             return False
+        if not allow_managed_mutation:
+            binding = await self._get_active_sync_binding(session, instance_id)
+            if binding is not None:
+                raise ManagedResourceConflictError(
+                    f"Resource '{row.display_name}' is managed by Shared Sync "
+                    f"(sync_id='{binding.sync_id}'); remove it from the shared manifest instead.",
+                )
         await session.delete(row)
         await session.commit()
         return True

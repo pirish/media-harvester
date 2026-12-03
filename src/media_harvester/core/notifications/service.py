@@ -276,6 +276,9 @@ class NotificationService:
             secret_fields_set=inst.secret_fields_set,
             circuit_state=inst.health.circuit_state,
             last_error=inst.health.last_error,
+            managed_by=inst.managed_by,
+            sync_id=inst.sync_id,
+            locked_fields=list(inst.locked_fields),
             created_at=inst.created_at,
             updated_at=inst.updated_at,
         )

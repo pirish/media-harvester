@@ -141,6 +141,9 @@ class NotificationTargetDTO(BaseModel):
     secret_fields_set: list[str] = Field(default_factory=list)
     circuit_state: CircuitState = "closed"
     last_error: str | None = None
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

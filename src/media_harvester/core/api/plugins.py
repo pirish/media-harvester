@@ -22,6 +22,7 @@ from media_harvester.core.plugins.contracts import PluginCategory
 from media_harvester.core.plugins.guard import PluginExecutionGuard
 from media_harvester.core.plugins.registry import PluginRegistry
 from media_harvester.core.plugins.service import (
+    ManagedResourceConflictError,
     PluginConfigValidationError,
     PluginInstanceDTO,
     PluginInstanceService,
@@ -46,6 +47,9 @@ def _instance_to_response(dto: PluginInstanceDTO) -> PluginInstanceResponse:
         execution_policy=dto.execution_policy,
         status=dto.status,
         health=PluginHealthStateResponse(**dto.health.model_dump()),
+        managed_by=dto.managed_by,
+        sync_id=dto.sync_id,
+        locked_fields=list(dto.locked_fields),
         created_at=dto.created_at,
         updated_at=dto.updated_at,
     )
@@ -126,6 +130,11 @@ async def create_plugin_instance(
                 tags=body.tags,
                 execution_policy=body.execution_policy,
             )
+        except ManagedResourceConflictError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"message": str(exc), "locked_fields": exc.locked_fields},
+            ) from exc
         except PluginNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         except PluginConfigValidationError as exc:
@@ -199,6 +208,11 @@ async def update_plugin_instance(
                 execution_policy=body.execution_policy,
                 update_execution_policy=update_policy,
             )
+        except ManagedResourceConflictError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"message": str(exc), "locked_fields": exc.locked_fields},
+            ) from exc
         except PluginNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         except PluginConfigValidationError as exc:
@@ -230,7 +244,10 @@ async def delete_plugin_instance(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions to delete this plugin instance",
             )
-        await service.delete_instance(session, instance_id)
+        try:
+            await service.delete_instance(session, instance_id)
+        except ManagedResourceConflictError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -348,6 +365,11 @@ async def test_plugin_draft(
                 execution_policy=body.execution_policy,
                 transport=transport,
             )
+        except ManagedResourceConflictError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"message": str(exc), "locked_fields": exc.locked_fields},
+            ) from exc
         except PluginNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         except PluginConfigValidationError as exc:

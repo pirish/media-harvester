@@ -90,6 +90,24 @@ data:
     notification_default_debounce_seconds: {{ .Values.config.notifications.defaultDebounceSeconds }}
     notification_max_retry_attempts: {{ .Values.config.notifications.maxRetryAttempts }}
     notification_delivery_retention_days: {{ .Values.config.notifications.deliveryRetentionDays }}
+
+    {{- if .Values.config.fleet.sharedConfigSource }}
+    shared_config_source: {{ .Values.config.fleet.sharedConfigSource | quote }}
+    {{- end }}
+    shared_config_sync_interval_seconds: {{ .Values.config.fleet.sharedConfigSyncIntervalSeconds }}
+    {{- if .Values.config.fleet.syncSecretAllowedDirs }}
+    sync_secret_allowed_dirs:
+      {{- toYaml .Values.config.fleet.syncSecretAllowedDirs | nindent 6 }}
+    {{- end }}
+    {{- if .Values.config.fleet.peerInstances }}
+    peer_instances:
+      {{- toYaml .Values.config.fleet.peerInstances | nindent 6 }}
+    {{- end }}
+    peer_health_poll_interval_seconds: {{ .Values.config.fleet.peerHealthPollIntervalSeconds }}
+    peer_health_timeout_seconds: {{ .Values.config.fleet.peerHealthTimeoutSeconds }}
+
+    metrics_enabled: {{ .Values.config.metrics.enabled }}
+    metrics_public: {{ .Values.config.metrics.public }}
     {{- with .Values.config.extraConfig }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

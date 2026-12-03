@@ -7,6 +7,7 @@ import {
   type WorkspaceDescriptor,
 } from "../api/client";
 import { useSystemEvents } from "../api/events";
+import { PeerSwitcher } from "./PeerSwitcher";
 
 interface ShellLayoutProps {
   bootstrap: BootstrapResponse;
@@ -78,6 +79,8 @@ export function ShellLayout({ bootstrap, activeWorkspace, children }: ShellLayou
             </span>
           </div>
         ) : null}
+
+        {bootstrap.has_peers ? <PeerSwitcher /> : null}
 
         <nav aria-label="System" className="switcher">
           <small>Platform</small>

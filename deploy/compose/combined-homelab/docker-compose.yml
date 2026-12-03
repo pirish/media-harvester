@@ -1,0 +1,28 @@
+# Topology 4: Combined All-in-One Homelab Instance (Zero External Dependencies — SQLite WAL)
+# Usage: docker compose up -d
+
+services:
+  media-harvester:
+    image: ghcr.io/media-harvester/media-harvester:latest
+    container_name: media-harvester
+    restart: unless-stopped
+    ports:
+      - "8989:8989"
+    environment:
+      HARVESTER_INSTANCE_ID: "homelab"
+      HARVESTER_INSTANCE_NAME: "Media Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "movies,audiobooks,tv,music,books"
+      HARVESTER_PROCESS_ROLE: "all"
+      HARVESTER_DATA_DIR: "/data"
+      HARVESTER_AUTH_MODE: "forms"
+      HARVESTER_LOG_FORMAT: "console"
+    volumes:
+      - ./data:/data
+      - /mnt/media:/media
+      - /mnt/downloads:/downloads
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8989/readyz')\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

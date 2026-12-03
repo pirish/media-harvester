@@ -1,0 +1,28 @@
+# Topology 1: Dedicated Single-Media-Type Instance (Audiobooks-only example)
+# Usage: docker compose up -d
+
+services:
+  audiobooks-harvester:
+    image: ghcr.io/media-harvester/media-harvester:latest
+    container_name: audiobooks-harvester
+    restart: unless-stopped
+    ports:
+      - "8989:8989"
+    environment:
+      HARVESTER_INSTANCE_ID: "audiobooks"
+      HARVESTER_INSTANCE_NAME: "Audiobooks Harvester"
+      HARVESTER_ENABLED_MEDIA_TYPES: "audiobooks"
+      HARVESTER_DATA_DIR: "/data"
+      HARVESTER_AUTH_MODE: "forms"
+      HARVESTER_LOG_FORMAT: "json"
+      HARVESTER_METRICS_ENABLED: "false"
+    volumes:
+      - ./data:/data
+      - /mnt/media/audiobooks:/media/audiobooks
+      - /mnt/downloads:/downloads
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8989/readyz')\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

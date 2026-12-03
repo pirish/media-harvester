@@ -23,6 +23,7 @@ from media_harvester.core.notifications.plugins import (
     WebhookNotificationPlugin,
 )
 from media_harvester.core.plugins.contracts import BasePlugin
+from media_harvester.core.tasks.redis_queue import RedisTaskQueuePlugin
 
 BUILTIN_PLUGINS: tuple[type[BasePlugin[Any]], ...] = (
     TorznabIndexerPlugin,
@@ -41,6 +42,7 @@ BUILTIN_PLUGINS: tuple[type[BasePlugin[Any]], ...] = (
     GotifyNotificationPlugin,
     SmtpEmailNotificationPlugin,
     CustomScriptNotificationPlugin,
+    RedisTaskQueuePlugin,
 )
 
 BUILTIN_NOTIFICATION_PLUGIN_IDS: frozenset[str] = frozenset(

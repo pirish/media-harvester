@@ -17,7 +17,11 @@ from media_harvester.core.db.engine import DatabaseManager
 from media_harvester.core.downloads.service import DownloadOrchestrationService
 from media_harvester.core.logging import redact_string
 from media_harvester.core.plugins.guard import PluginExecutionError
-from media_harvester.core.plugins.service import PluginInstanceService, PluginNotFoundError
+from media_harvester.core.plugins.service import (
+    ManagedResourceConflictError,
+    PluginInstanceService,
+    PluginNotFoundError,
+)
 
 clients_router = APIRouter(prefix="/download-clients", tags=["download-clients"])
 mappings_router = APIRouter(prefix="/remote-path-mappings", tags=["remote-path-mappings"])
@@ -166,7 +170,10 @@ async def delete_remote_path_mapping(
     db: DatabaseManager = request.app.state.db
     service: DownloadOrchestrationService = request.app.state.download_service
     async with db.session() as session:
-        deleted = await service.delete_remote_path_mapping(session, mapping_id)
+        try:
+            deleted = await service.delete_remote_path_mapping(session, mapping_id)
+        except ManagedResourceConflictError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Remote path mapping not found"

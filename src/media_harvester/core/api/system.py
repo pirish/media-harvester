@@ -64,6 +64,9 @@ async def get_bootstrap(
     else:
         workspaces = []
 
+    peer_service = getattr(request.app.state, "peer_health_service", None)
+    has_peers = bool(peer_service is not None and peer_service.has_peers)
+
     return BootstrapResponse(
         instance_id=config.instance_id,
         instance_name=config.instance_name,
@@ -78,6 +81,7 @@ async def get_bootstrap(
         enabled_media_types=list(config.enabled_media_types_tuple),
         workspaces=workspaces,
         principal=_principal_summary(principal, authz),
+        has_peers=has_peers,
     )
 
 

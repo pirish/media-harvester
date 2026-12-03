@@ -130,7 +130,7 @@ Whether the chart should create a managed Secret
 */}}
 {{- define "media-harvester.hasManagedSecret" -}}
 {{- if and .Values.secret.create (not .Values.secret.existingSecret) -}}
-{{- if or .Values.secret.databaseUrl .Values.secret.secretKey .Values.secret.adminUsername .Values.secret.adminPassword .Values.secret.authOidcClientSecret .Values.secret.pluginHttpProxyUrl .Values.secret.extraSecretEnv -}}
+{{- if or .Values.secret.databaseUrl .Values.secret.secretKey .Values.secret.adminUsername .Values.secret.adminPassword .Values.secret.authOidcClientSecret .Values.secret.pluginHttpProxyUrl .Values.secret.taskQueueRedisUrl .Values.secret.extraSecretEnv -}}
 true
 {{- end -}}
 {{- end -}}
@@ -153,9 +153,21 @@ Health/readiness HTTP probe path honoring optional `config.baseUrl`
 {{- define "media-harvester.probePath" -}}
 {{- $base := trimSuffix "/" (trimPrefix "/" (.Values.config.baseUrl | default "")) -}}
 {{- if $base -}}
-/{{ $base }}/api/v1/system/bootstrap
+/{{ $base }}/healthz
 {{- else -}}
-/api/v1/system/bootstrap
+/healthz
+{{- end -}}
+{{- end }}
+
+{{/*
+Readiness HTTP probe path honoring optional `config.baseUrl`
+*/}}
+{{- define "media-harvester.readinessProbePath" -}}
+{{- $base := trimSuffix "/" (trimPrefix "/" (.Values.config.baseUrl | default "")) -}}
+{{- if $base -}}
+/{{ $base }}/readyz
+{{- else -}}
+/readyz
 {{- end -}}
 {{- end }}
 

@@ -200,6 +200,9 @@ class RemotePathMappingDTO(BaseModel):
     host: str
     remote_path: str
     local_path: str
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

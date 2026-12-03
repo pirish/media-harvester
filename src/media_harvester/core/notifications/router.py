@@ -27,6 +27,7 @@ from media_harvester.core.notifications.service import (
     NotificationValidationError,
 )
 from media_harvester.core.plugins.contracts import NotificationTrigger
+from media_harvester.core.plugins.service import ManagedResourceConflictError
 
 
 def _get_service(request: Request) -> NotificationService:
@@ -42,6 +43,11 @@ def _handle_error(exc: Exception) -> HTTPException:
         return HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"message": str(exc), "field_errors": exc.field_errors},
+        )
+    if isinstance(exc, ManagedResourceConflictError):
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": str(exc), "locked_fields": exc.locked_fields},
         )
     if isinstance(exc, NotificationForbiddenError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))

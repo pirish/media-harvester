@@ -1,0 +1,86 @@
+# Topology 3: High-Scale Split Web + 2x Dedicated Worker Replicas with PostgreSQL & Redis Broker
+# Usage: docker compose up -d
+
+x-scale-env: &scale-env
+  HARVESTER_INSTANCE_ID: "scale-prod"
+  HARVESTER_INSTANCE_NAME: "Media Harvester (Scale)"
+  HARVESTER_ENABLED_MEDIA_TYPES: "movies,audiobooks,tv,music,books"
+  HARVESTER_DATABASE_URL: "postgresql+asyncpg://harvester:${POSTGRES_PASSWORD:-harvester}@postgres:5432/harvester"
+  HARVESTER_DB_SCHEMA: "harvester_prod"
+  HARVESTER_TASK_QUEUE_BACKEND: "redis"
+  HARVESTER_TASK_QUEUE_REDIS_URL: "redis://redis:6379/0"
+  HARVESTER_METRICS_ENABLED: "true"
+  HARVESTER_METRICS_PUBLIC: "false"
+  HARVESTER_LOG_FORMAT: "json"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: harvester
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-harvester}"
+      POSTGRES_DB: harvester
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harvester -d harvester"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  harvester-web:
+    image: ghcr.io/media-harvester/media-harvester:latest
+    restart: unless-stopped
+    ports:
+      - "8989:8989"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *scale-env
+      HARVESTER_PROCESS_ROLE: "web"
+    volumes:
+      - /mnt/media:/media
+      - /mnt/downloads:/downloads
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8989/readyz')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  harvester-worker:
+    image: ghcr.io/media-harvester/media-harvester:latest
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *scale-env
+      HARVESTER_PROCESS_ROLE: "worker"
+    volumes:
+      - /mnt/media:/media
+      - /mnt/downloads:/downloads
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8989/readyz')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:

@@ -35,6 +35,7 @@ export interface BootstrapResponse {
   enabled_media_types: MediaType[];
   workspaces: WorkspaceDescriptor[];
   principal: PrincipalSummary;
+  has_peers?: boolean;
 }
 
 export interface SystemStatusResponse {
@@ -222,6 +223,9 @@ export interface PluginInstance {
   execution_policy: PluginExecutionPolicy | null;
   status: "active" | "disabled" | "missing_plugin";
   health: PluginHealthState;
+  managed_by?: string | null;
+  sync_id?: string | null;
+  locked_fields?: string[];
   created_at: string;
   updated_at: string;
 }

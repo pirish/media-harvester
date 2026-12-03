@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type BootstrapResponse, type MediaType, type Role } from "../api/client";
+import { FleetSyncPanel } from "../components/FleetSyncPanel";
 import { NotificationsPanel } from "../components/NotificationsPanel";
 import { SecretField } from "../components/SecretField";
 
@@ -264,6 +265,8 @@ export function SettingsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
         isAdmin={!bootstrap.rbac_enabled || bootstrap.principal.role === "admin"}
         canMutate={!bootstrap.rbac_enabled || bootstrap.principal.role !== "readonly"}
       />
+
+      {(!bootstrap.rbac_enabled || bootstrap.principal.role === "admin") && <FleetSyncPanel />}
     </section>
   );
 }

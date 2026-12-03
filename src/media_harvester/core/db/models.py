@@ -717,3 +717,54 @@ class NotificationDelivery(Base):
         Index("ix_notif_deliveries_status_retry", "status", "next_retry_at"),
         Index("ix_notif_deliveries_created_at", "created_at"),
     )
+
+
+class SharedSyncBinding(Base):
+    __tablename__ = "shared_sync_bindings"
+
+    binding_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    sync_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    managed_by: Mapped[str] = mapped_column(String(32), default="shared_sync", nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    locked_fields_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)
+    last_synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("resource_type", "sync_id", name="uq_shared_sync_type_key"),
+        Index("ix_shared_sync_target", "resource_type", "target_id"),
+        Index("ix_shared_sync_status", "status"),
+    )
+
+
+class SharedSyncRun(Base):
+    __tablename__ = "shared_sync_runs"
+
+    run_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    source: Mapped[str] = mapped_column(String(512), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    unchanged_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    disabled_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    detached_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    deleted_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("ix_shared_sync_runs_started_at", "started_at"),)

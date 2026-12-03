@@ -415,6 +415,21 @@ export function PluginsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
                   </td>
                   <td>
                     <code>{inst.plugin_id}</code>
+                    {inst.managed_by === "shared_sync" ? (
+                      <div style={{ marginTop: "0.25rem" }}>
+                        <span
+                          className="badge badge-warning"
+                          data-testid={`managed-sync-badge-${inst.instance_id}`}
+                          title={
+                            inst.locked_fields && inst.locked_fields.length > 0
+                              ? `Locked fields: ${inst.locked_fields.join(", ")}`
+                              : "Managed by Shared Sync"
+                          }
+                        >
+                          Managed by Shared Sync
+                        </span>
+                      </div>
+                    ) : null}
                   </td>
                   <td>{inst.priority}</td>
                   <td>{inst.media_types.length > 0 ? inst.media_types.join(", ") : "global"}</td>

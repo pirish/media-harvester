@@ -24,6 +24,7 @@ from media_harvester.core.db.models import (
     DownloadHistoryEvent,
     PluginInstance,
     RemotePathMapping,
+    SharedSyncBinding,
     TrackedDownload,
 )
 from media_harvester.core.downloads.blocklist import BlocklistService
@@ -69,6 +70,7 @@ from media_harvester.core.plugins.http import create_plugin_http_client
 from media_harvester.core.plugins.registry import PluginRegistry
 from media_harvester.core.plugins.schema import get_secret_field_names
 from media_harvester.core.plugins.service import (
+    ManagedResourceConflictError,
     PluginInstanceDTO,
     PluginInstanceService,
     PluginNotFoundError,
@@ -100,12 +102,27 @@ def _ensure_utc(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
-def _mapping_row_to_dto(row: RemotePathMapping) -> RemotePathMappingDTO:
+def _mapping_row_to_dto(
+    row: RemotePathMapping,
+    sync_binding: SharedSyncBinding | None = None,
+) -> RemotePathMappingDTO:
+    managed_by: str | None = None
+    sync_id: str | None = None
+    locked_fields: list[str] = []
+    if sync_binding is not None and sync_binding.status == "active":
+        managed_by = sync_binding.managed_by
+        sync_id = sync_binding.sync_id
+        raw_locked = json.loads(sync_binding.locked_fields_json or "[]")
+        if isinstance(raw_locked, list):
+            locked_fields = [str(f) for f in raw_locked]
     return RemotePathMappingDTO(
         mapping_id=row.mapping_id,
         host=row.host,
         remote_path=row.remote_path,
         local_path=row.local_path,
+        managed_by=managed_by,
+        sync_id=sync_id,
+        locked_fields=locked_fields,
         created_at=_ensure_utc(row.created_at) or utcnow(),
         updated_at=_ensure_utc(row.updated_at) or utcnow(),
     )
@@ -365,7 +382,16 @@ class DownloadOrchestrationService:
                 )
             )
         ).scalars().all()
-        return [_mapping_row_to_dto(r) for r in rows]
+        bindings = (
+            await session.execute(
+                select(SharedSyncBinding).where(
+                    SharedSyncBinding.resource_type == "remote_path_mapping",
+                    SharedSyncBinding.status == "active",
+                )
+            )
+        ).scalars().all()
+        binding_map = {b.target_id: b for b in bindings}
+        return [_mapping_row_to_dto(r, binding_map.get(r.mapping_id)) for r in rows]
 
     async def create_remote_path_mapping(
         self,
@@ -388,11 +414,30 @@ class DownloadOrchestrationService:
         return _mapping_row_to_dto(row)
 
     async def delete_remote_path_mapping(
-        self, session: AsyncSession, mapping_id: str
+        self,
+        session: AsyncSession,
+        mapping_id: str,
+        *,
+        allow_managed_mutation: bool = False,
     ) -> bool:
         row = await session.get(RemotePathMapping, mapping_id)
         if row is None:
             return False
+        if not allow_managed_mutation:
+            binding = (
+                await session.execute(
+                    select(SharedSyncBinding).where(
+                        SharedSyncBinding.resource_type == "remote_path_mapping",
+                        SharedSyncBinding.target_id == mapping_id,
+                        SharedSyncBinding.status == "active",
+                    )
+                )
+            ).scalar_one_or_none()
+            if binding is not None:
+                raise ManagedResourceConflictError(
+                    f"Remote path mapping '{row.host}:{row.remote_path}' is managed by Shared Sync "
+                    f"(sync_id='{binding.sync_id}'); remove it from the shared manifest instead."
+                )
         await session.delete(row)
         await session.commit()
         return True
