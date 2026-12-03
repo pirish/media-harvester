@@ -2,7 +2,6 @@ name: Helm Chart
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*"
       - "chart-v*"
@@ -12,6 +11,16 @@ on:
       - ".github/workflows/helm-chart.yml"
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.2.0) triggered by Release workflow"
+        type: string
+        default: ""
+      publish_chart:
+        description: "Publish packaged Helm chart to GHCR OCI registry"
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       publish_chart:
@@ -24,7 +33,7 @@ on:
         default: ""
 
 concurrency:
-  group: helm-chart-${{ github.ref }}
+  group: helm-chart-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -71,9 +80,9 @@ jobs:
             --set ingress.enabled=true \
             | kubeconform -strict -summary
 
-          echo "=== Topology 3: Combined 4-domain split web+worker PostgreSQL + HPA + PDB + NetworkPolicy + Migration Job ==="
+          echo "=== Topology 3: Combined 5-domain split web+worker PostgreSQL + HPA + PDB + NetworkPolicy + Migration Job ==="
           helm template mh-fleet "${{ env.CHART_PATH }}" \
-            --set 'config.enabledMediaTypes={movies,audiobooks,tv,music}' \
+            --set 'config.enabledMediaTypes={movies,audiobooks,tv,music,books}' \
             --set config.dbSchema=harvester_prod \
             --set config.dbAutoMigrate=false \
             --set secret.existingSecret=harvester-db-secret \
@@ -127,9 +136,17 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-charts
+          RELEASE_TAG="${{ inputs.release_tag }}"
+          if [ -z "$RELEASE_TAG" ] && [ "${{ github.event_name }}" = "release" ]; then
+            RELEASE_TAG="${{ github.event.release.tag_name }}"
+          fi
+
           VERSION_ARGS=()
           if [ -n "${{ inputs.chart_version }}" ]; then
             VERSION_ARGS+=(--version "${{ inputs.chart_version }}")
+          elif [[ "$RELEASE_TAG" == v* ]]; then
+            VER="${RELEASE_TAG#v}"
+            VERSION_ARGS+=(--version "$VER" --app-version "$VER")
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
             VERSION_ARGS+=(--version "$VER" --app-version "$VER")
@@ -137,10 +154,12 @@ jobs:
             VER="${GITHUB_REF_NAME#chart-v}"
             VERSION_ARGS+=(--version "$VER")
           fi
+
           helm package "${{ env.CHART_PATH }}" "${VERSION_ARGS[@]}" --destination dist-charts
           CHART_TGZ="$(ls dist-charts/media-harvester-*.tgz)"
           (cd dist-charts && sha256sum "$(basename "$CHART_TGZ")" > "$(basename "$CHART_TGZ").sha256")
           echo "chart_tgz=$CHART_TGZ" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           ls -lh dist-charts/
 
       - name: Upload packaged Helm chart artifact
@@ -155,6 +174,8 @@ jobs:
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.action }}" = "published" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.publish_chart }}" = "true" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${GITHUB_REF}" == refs/tags/chart-v* ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
@@ -180,8 +201,8 @@ jobs:
           helm push "${{ steps.pkg.outputs.chart_tgz }}" "oci://${{ env.REGISTRY }}/${OWNER_LOWER}/charts"
 
       - name: Attach Helm chart package to GitHub Release
-        if: github.event_name == 'release' && github.event.action == 'published'
+        if: steps.pkg.outputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" dist-charts/*.tgz dist-charts/*.sha256 --clobber
+          gh release upload "${{ steps.pkg.outputs.release_tag }}" dist-charts/*.tgz dist-charts/*.sha256 --clobber

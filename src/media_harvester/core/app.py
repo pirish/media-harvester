@@ -43,6 +43,7 @@ from media_harvester.core.indexers.service import IndexerOrchestrationService
 from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
+from media_harvester.core.notifications.service import NotificationService
 from media_harvester.core.plugins.builtins import BUILTIN_PLUGINS
 from media_harvester.core.plugins.contracts import (
     ApiCompatPlugin,
@@ -228,6 +229,17 @@ def create_app(
     download_service.register_completion_listener(_on_download_completed)
     download_service.register_fallback_search_listener(_on_download_failed)
 
+    notification_service = NotificationService(
+        config=config,
+        db=db,
+        registry=resolved_plugin_registry,
+        plugin_service=plugin_service,
+        plugin_guard=plugin_guard,
+        authz=authz,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    event_bus.add_listener(notification_service.handle_system_event)
+
     movies_service: Any = None
     if module_registry.is_enabled("movies"):
         from media_harvester.media.movies.health import MoviesHealthCheck
@@ -374,6 +386,40 @@ def create_app(
 
         download_service.register_fallback_search_listener(_on_music_failed_download)
 
+    books_service: Any = None
+    books_health: Any = None
+    if module_registry.is_enabled("books"):
+        from media_harvester.media.books.health import BooksHealthCheck
+        from media_harvester.media.books.parser import BooksMediaParser
+        from media_harvester.media.books.service import BooksService
+        from media_harvester.media.books.strategy import BooksImportStrategy
+
+        books_health = BooksHealthCheck(db=db)
+        books_parser = domain_parsers.get("books")
+        books_strategy = domain_strategies.get("books")
+        books_service = BooksService(
+            config=config,
+            db=db,
+            plugin_service=plugin_service,
+            plugin_guard=plugin_guard,
+            indexer_service=indexer_service,
+            download_service=download_service,
+            decision_service=decision_service,
+            import_service=import_service,
+            event_bus=event_bus,
+            parser=books_parser if isinstance(books_parser, BooksMediaParser) else None,
+            strategy=books_strategy if isinstance(books_strategy, BooksImportStrategy) else None,
+            health_check=books_health,
+        )
+        import_service.register_domain_importer("books", books_service.import_completed_download)
+
+        async def _on_books_failed_download(mt: MediaType, failed: TrackedDownloadDTO) -> None:
+            if mt == "books":
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await books_service.handle_failed_download_fallback(mt, failed, transport=transport)
+
+        download_service.register_fallback_search_listener(_on_books_failed_download)
+
     health_service = HealthService(
         db=db,
         event_bus=event_bus,
@@ -398,6 +444,8 @@ def create_app(
         health_service.register(tv_health)
     if music_health is not None:
         health_service.register(music_health)
+    if books_health is not None:
+        health_service.register(books_health)
     for module in module_registry.all_modules():
         for check in module.get_health_checks():
             health_service.register(check)
@@ -422,6 +470,8 @@ def create_app(
                 await import_service.seed_defaults_for_media_type(session, mt)
             if music_service is not None:
                 await music_service.seed_defaults(session)
+            if books_service is not None:
+                await books_service.seed_defaults(session)
 
         # Register core scheduled tasks
         async def _run_health_task() -> None:
@@ -430,6 +480,23 @@ def create_app(
         async def _run_retention_task() -> None:
             cutoff = utcnow() - timedelta(days=config.task_run_retention_days)
             await backend.prune_old_runs(cutoff)
+            await notification_service.prune_old_deliveries()
+
+        async def _run_notification_retries() -> None:
+            await notification_service.process_due_retries()
+
+        await task_runner.register(
+            ScheduledTaskDefinition(
+                task_key="core.notification_retry_dispatch",
+                display_name="Notification Retry Dispatcher",
+                handler=_run_notification_retries,
+                media_type="core",
+                interval_seconds=30,
+                singleton=True,
+                enabled=True,
+                max_attempts=config.task_default_max_attempts,
+            )
+        )
 
         await task_runner.register(
             ScheduledTaskDefinition(
@@ -484,6 +551,10 @@ def create_app(
                         )
                     if mt == "music" and music_service is not None and sync_result.new_candidates:
                         await music_service.process_rss_candidates(
+                            sync_result.new_candidates, transport=transport
+                        )
+                    if mt == "books" and books_service is not None and sync_result.new_candidates:
+                        await books_service.process_rss_candidates(
                             sync_result.new_candidates, transport=transport
                         )
 
@@ -679,6 +750,40 @@ def create_app(
                 )
             )
 
+        if books_service is not None:
+
+            async def _run_books_metadata_refresh() -> None:
+                transport = getattr(app.state, "plugin_http_transport", None)
+                await books_service.run_metadata_refresh(transport=transport)
+
+            async def _run_books_disk_sync() -> None:
+                await books_service.run_disk_sync()
+
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="books.metadata_refresh",
+                    display_name="Books Metadata Refresh",
+                    handler=_run_books_metadata_refresh,
+                    media_type="books",
+                    interval_seconds=86400,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+            await task_runner.register(
+                ScheduledTaskDefinition(
+                    task_key="books.disk_sync",
+                    display_name="Books Disk & Library Sync",
+                    handler=_run_books_disk_sync,
+                    media_type="books",
+                    interval_seconds=21600,
+                    singleton=True,
+                    enabled=True,
+                    max_attempts=config.task_default_max_attempts,
+                )
+            )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -708,6 +813,7 @@ def create_app(
         try:
             yield
         finally:
+            await notification_service.shutdown()
             await task_runner.stop()
             await db.dispose()
             logger.info("instance_stopped", instance_id=config.instance_id)
@@ -741,6 +847,7 @@ def create_app(
     app.state.download_service = download_service
     app.state.decision_service = decision_service
     app.state.import_service = import_service
+    app.state.notification_service = notification_service
     if movies_service is not None:
         app.state.movies_service = movies_service
     if audiobooks_service is not None:
@@ -749,6 +856,8 @@ def create_app(
         app.state.tv_service = tv_service
     if music_service is not None:
         app.state.music_service = music_service
+    if books_service is not None:
+        app.state.books_service = books_service
     app.state.compat_router_prefixes = []
     app.state.started_at = time.monotonic()
 

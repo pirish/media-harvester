@@ -85,6 +85,11 @@ data:
 
     import_io_concurrency: {{ .Values.config.importing.ioConcurrency }}
     import_stability_check_ms: {{ .Values.config.importing.stabilityCheckMs }}
+
+    allow_custom_scripts: {{ .Values.config.notifications.allowCustomScripts }}
+    notification_default_debounce_seconds: {{ .Values.config.notifications.defaultDebounceSeconds }}
+    notification_max_retry_attempts: {{ .Values.config.notifications.maxRetryAttempts }}
+    notification_delivery_retention_days: {{ .Values.config.notifications.deliveryRetentionDays }}
     {{- with .Values.config.extraConfig }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

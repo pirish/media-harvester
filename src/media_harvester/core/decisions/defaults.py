@@ -148,10 +148,15 @@ STARTER_QUALITY_DEFINITIONS: dict[MediaType, tuple[QualityDefSeed, ...]] = {
         QualityDefSeed("flac_24bit", "FLAC-24bit", 70, "mb_per_minute", 45.0, 8.0, 22.0, 0.0),
     ),
     "books": (
+        QualityDefSeed("txt_rtf", "TXT/RTF", 5, "total_mb", None, 0.01, 1.0, 25.0),
+        QualityDefSeed("djvu", "DJVU", 8, "total_mb", None, 0.1, 15.0, 500.0),
         QualityDefSeed("pdf", "PDF", 10, "total_mb", None, 0.1, 15.0, 500.0),
+        QualityDefSeed("fb2", "FB2", 15, "total_mb", None, 0.05, 4.0, 100.0),
         QualityDefSeed("mobi", "MOBI", 20, "total_mb", None, 0.05, 5.0, 100.0),
         QualityDefSeed("azw3", "AZW3", 30, "total_mb", None, 0.05, 5.0, 100.0),
+        QualityDefSeed("kepub", "KEPUB", 35, "total_mb", None, 0.05, 5.0, 150.0),
         QualityDefSeed("epub", "EPUB", 40, "total_mb", None, 0.05, 5.0, 150.0),
+        QualityDefSeed("cbr", "CBR", 45, "total_mb", None, 1.0, 80.0, 2000.0),
         QualityDefSeed("cbz", "CBZ", 50, "total_mb", None, 1.0, 80.0, 2000.0),
     ),
 }
@@ -204,9 +209,9 @@ STARTER_DEFAULT_PROFILE: dict[MediaType, QualityProfileSeed] = {
         is_default=True,
     ),
     "books": QualityProfileSeed(
-        name="Standard eBook",
+        name="eBook Preferred",
         cutoff_quality_id="epub",
-        allowed_quality_ids=("pdf", "mobi", "azw3", "epub"),
+        allowed_quality_ids=("pdf", "mobi", "azw3", "kepub", "epub"),
         is_default=True,
     ),
 }
@@ -393,7 +398,38 @@ STARTER_QUALITY_PROFILES: dict[MediaType, tuple[QualityProfileSeed, ...]] = {
             is_default=False,
         ),
     ),
-    "books": (STARTER_DEFAULT_PROFILE["books"],),
+    "books": (
+        STARTER_DEFAULT_PROFILE["books"],
+        QualityProfileSeed(
+            name="Kindle Preferred",
+            cutoff_quality_id="azw3",
+            allowed_quality_ids=("pdf", "mobi", "epub", "azw3"),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="Comics/Graphic Novels",
+            cutoff_quality_id="cbz",
+            allowed_quality_ids=("pdf", "cbr", "cbz"),
+            is_default=False,
+        ),
+        QualityProfileSeed(
+            name="Any eBook",
+            cutoff_quality_id="epub",
+            allowed_quality_ids=(
+                "txt_rtf",
+                "djvu",
+                "pdf",
+                "fb2",
+                "mobi",
+                "azw3",
+                "kepub",
+                "epub",
+                "cbr",
+                "cbz",
+            ),
+            is_default=False,
+        ),
+    ),
 }
 
 STARTER_NAMING_CONFIGS: dict[MediaType, NamingSeed] = {
@@ -418,8 +454,10 @@ STARTER_NAMING_CONFIGS: dict[MediaType, NamingSeed] = {
         file_format="{Track:02d} - {Title}",
     ),
     "books": NamingSeed(
-        folder_format="{Author}/{Title} {(Year)}",
-        file_format="{Title} - {Author} [{Quality Title}]",
+        folder_format=(
+            "{Author Name}/{Book Series}/{Book SeriesPosition} - {Book Title} ({Release Year})"
+        ),
+        file_format="{Book Title} - {Author Name}",
     ),
 }
 
@@ -452,7 +490,19 @@ STARTER_IMPORT_SETTINGS: dict[MediaType, ImportSettingsSeed] = {
         min_free_space_mb=256,
     ),
     "books": ImportSettingsSeed(
-        allowed_extensions=(".epub", ".azw3", ".mobi", ".pdf", ".cbz", ".cbr", ".fb2"),
+        allowed_extensions=(
+            ".epub",
+            ".kepub",
+            ".azw3",
+            ".mobi",
+            ".pdf",
+            ".cbz",
+            ".cbr",
+            ".djvu",
+            ".fb2",
+            ".txt",
+            ".rtf",
+        ),
         min_free_space_mb=128,
     ),
 }

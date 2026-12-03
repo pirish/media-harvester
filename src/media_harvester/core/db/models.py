@@ -659,3 +659,61 @@ class MediaHistoryEvent(Base):
         Index("ix_media_history_media_item", "media_type", "media_item_id"),
         Index("ix_media_history_media_type_event", "media_type", "event_type"),
     )
+
+
+class NotificationTargetConfig(Base):
+    __tablename__ = "notification_target_configs"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    triggers_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    tags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    path_mappings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    debounce_seconds: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class NotificationDelivery(Base):
+    __tablename__ = "notification_deliveries"
+
+    delivery_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    target_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    plugin_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(64), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    coalesce_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    coalesced_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_notif_deliveries_instance", "instance_id"),
+        Index("ix_notif_deliveries_event", "event_id"),
+        Index("ix_notif_deliveries_trigger", "trigger"),
+        Index("ix_notif_deliveries_media_type", "media_type"),
+        Index("ix_notif_deliveries_status_retry", "status", "next_retry_at"),
+        Index("ix_notif_deliveries_created_at", "created_at"),
+    )

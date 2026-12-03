@@ -1,0 +1,66 @@
+default_stages: [pre-commit]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^frontend/package-lock\.json$
+      - id: end-of-file-fixer
+        exclude: ^frontend/package-lock\.json$
+      - id: check-yaml
+        args: [--unsafe]
+        exclude: ^charts/.*/templates/
+      - id: check-json
+        exclude: ^frontend/tsconfig.*\.json$
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: debug-statements
+
+  - repo: local
+    hooks:
+      - id: ruff-lint
+        name: Ruff lint (Python)
+        entry: uv run ruff check src tests examples scripts
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: mypy-strict
+        name: Mypy strict typecheck (Python)
+        entry: uv run mypy src tests examples
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: pytest
+        name: Pytest test suite (Backend)
+        entry: uv run pytest -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: frontend-typecheck
+        name: TypeScript typecheck (Frontend)
+        entry: bash -c 'cd frontend && npx tsc --noEmit'
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+
+      - id: frontend-tests
+        name: Vitest test suite (Frontend)
+        entry: bash -c 'cd frontend && npm test -- --run'
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: helm-lint
+        name: Helm chart strict lint
+        entry: helm lint --strict charts/media-harvester
+        language: system
+        files: ^charts/
+        pass_filenames: false

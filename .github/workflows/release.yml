@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "SemVer bump strategy (auto derives from Conventional Commits)"
+        type: choice
+        default: "auto"
+        options:
+          - "auto"
+          - "patch"
+          - "minor"
+          - "major"
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+  attestations: write
+  id-token: write
+
+jobs:
+  ci:
+    name: Quality Gates (CI)
+    uses: ./.github/workflows/ci.yml
+
+  create-release:
+    name: Tag & Create GitHub Release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout repository (full history & tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compute next SemVer version tag
+        id: version
+        run: |
+          python3 scripts/next_version.py \
+            --bump "${{ inputs.bump || 'auto' }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Create & push annotated git tag and GitHub Release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_TAG: ${{ steps.version.outputs.tag }}
+          NEXT_VERSION: ${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.version.outputs.previous_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG" "${{ github.sha }}"
+          git push origin "$NEXT_TAG"
+
+          NOTES_ARGS=(--generate-notes)
+          if [ -n "$PREV_TAG" ]; then
+            NOTES_ARGS+=(--notes-start-tag "$PREV_TAG")
+          fi
+
+          gh release create "$NEXT_TAG" \
+            --title "Media Harvester $NEXT_TAG" \
+            --target "${{ github.sha }}" \
+            "${NOTES_ARGS[@]}"
+
+  docker:
+    name: Build & Push Release Docker Image
+    needs: create-release
+    if: needs.create-release.outputs.should_release == 'true'
+    uses: ./.github/workflows/docker-image.yml
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    with:
+      release_tag: ${{ needs.create-release.outputs.tag }}
+      push_image: true
+
+  helm:
+    name: Package & Publish Release Helm Chart
+    needs: create-release
+    if: needs.create-release.outputs.should_release == 'true'
+    uses: ./.github/workflows/helm-chart.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      release_tag: ${{ needs.create-release.outputs.tag }}
+      publish_chart: true
+
+  python:
+    name: Build & Attach Release Python Package
+    needs: create-release
+    if: needs.create-release.outputs.should_release == 'true'
+    uses: ./.github/workflows/python-package.yml
+    permissions:
+      contents: write
+      id-token: write
+    with:
+      release_tag: ${{ needs.create-release.outputs.tag }}
+      attach_release: true

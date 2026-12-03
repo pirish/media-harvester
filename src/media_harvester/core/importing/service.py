@@ -58,8 +58,23 @@ from media_harvester.core.importing.naming import NamingTemplateEngine
 from media_harvester.core.importing.strategy import BaselineImportStrategy, ImportStrategy
 from media_harvester.core.importing.transfer import SafeFileTransferEngine
 from media_harvester.core.logging import redact_string
+from media_harvester.core.notifications.models import (
+    NotificationEvent,
+    NotificationItemSummary,
+    NotificationReleaseSummary,
+)
+from media_harvester.core.plugins.contracts import NotificationTrigger
 
 logger = structlog.get_logger(__name__)
+
+_HISTORY_EVENT_TO_TRIGGER: dict[str, NotificationTrigger] = {
+    "grabbed": "on_grab",
+    "imported": "on_import",
+    "upgraded": "on_upgrade",
+    "renamed": "on_rename",
+    "deleted": "on_delete",
+    "download_failed": "on_download_failed",
+}
 
 
 @dataclass(slots=True)
@@ -514,7 +529,9 @@ class ImportPipelineService:
         destination_path: str | None = None,
         transfer_mode: str | None = None,
         details: Mapping[str, Any] | None = None,
+        tags: Sequence[str] | None = None,
     ) -> MediaHistoryEventDTO:
+        details_dict = dict(details or {})
         row = MediaHistoryEvent(
             media_type=media_type,
             event_type=event_type,
@@ -528,12 +545,69 @@ class ImportPipelineService:
             source_path=source_path,
             destination_path=destination_path,
             transfer_mode=transfer_mode,
-            details_json=json.dumps(dict(details or {})),
+            details_json=json.dumps(details_dict),
             created_at=utcnow(),
         )
         session.add(row)
         await session.flush()
-        return _history_to_dto(row)
+        dto = _history_to_dto(row)
+
+        trigger = _HISTORY_EVENT_TO_TRIGGER.get(event_type)
+        if trigger is not None:
+            raw_tags: list[str] = []
+            if tags:
+                raw_tags.extend(str(t) for t in tags)
+            detail_tags = details_dict.get("tags")
+            if isinstance(detail_tags, (list, tuple, set)):
+                raw_tags.extend(str(t) for t in detail_tags)
+            norm_tags = sorted({t.strip().lower() for t in raw_tags if t and t.strip()})
+
+            dest_paths = [destination_path] if destination_path else []
+            if not dest_paths and source_path:
+                dest_paths = [source_path]
+            parent_folder = details_dict.get("parent_folder")
+            if not parent_folder and destination_path:
+                parent_folder = str(Path(destination_path).parent)
+            elif not parent_folder and source_path:
+                parent_folder = str(Path(source_path).parent)
+            folder_paths = [str(parent_folder)] if parent_folder else []
+
+            item_title = str(details_dict.get("title") or release_title)
+            raw_year = details_dict.get("year")
+            year_val = raw_year if isinstance(raw_year, int) else None
+            parent_title = details_dict.get("parent_title")
+
+            notif_event = NotificationEvent(
+                trigger=trigger,
+                media_type=media_type,
+                is_upgrade=(event_type == "upgraded"),
+                tags=norm_tags,
+                item_summary=NotificationItemSummary(
+                    item_id=media_item_id,
+                    title=item_title,
+                    year=year_val,
+                    parent_title=str(parent_title) if parent_title else None,
+                ),
+                release_summary=NotificationReleaseSummary(
+                    release_title=release_title,
+                    quality_id=quality_id,
+                    quality_title=str(details_dict.get("quality_name") or quality_id or "") or None,
+                    custom_formats=list(custom_formats),
+                    indexer_id=indexer_id,
+                    download_client_id=download_client_id,
+                ),
+                file_paths=dest_paths,
+                folder_paths=folder_paths,
+                message=f"[{media_type}] {event_type.replace('_', ' ').title()}: {release_title}",
+                details=details_dict,
+            )
+            await self._event_bus.publish(
+                "lifecycle.notification",
+                notif_event.model_dump(mode="json"),
+                media_type=media_type,
+            )
+
+        return dto
 
     async def list_history(
         self,
@@ -581,6 +655,11 @@ class ImportPipelineService:
         status: Literal["import_blocked", "manual_import_required"],
         warning: str,
     ) -> None:
+        media_type_str: str | None = None
+        release_title = "Unknown Download"
+        media_item_id: str | None = None
+        source_path: str | None = None
+        client_id: str | None = None
         async with self._db.session() as session:
             row = await session.get(TrackedDownload, download_id)
             if row is None:
@@ -593,7 +672,39 @@ class ImportPipelineService:
                 existing_warnings.append(warning)
             row.warnings_json = json.dumps(existing_warnings)
             row.updated_at = utcnow()
+            media_type_str = row.media_type
+            release_title = row.release_title or "Unknown Download"
+            media_item_id = row.media_item_id
+            source_path = row.mapped_local_path or row.remote_output_path
+            client_id = row.client_instance_id
             await session.commit()
+
+        if media_type_str in ("movies", "audiobooks", "tv", "music", "books"):
+            notif_event = NotificationEvent(
+                trigger="on_manual_interaction_required",
+                media_type=media_type_str,
+                item_summary=NotificationItemSummary(
+                    item_id=media_item_id,
+                    title=release_title,
+                ),
+                release_summary=NotificationReleaseSummary(
+                    release_title=release_title,
+                    download_client_id=client_id,
+                ),
+                file_paths=[source_path] if source_path else [],
+                folder_paths=[str(Path(source_path).parent)] if source_path else [],
+                message=f"[{media_type_str}] Manual interaction required ({status}): {warning}",
+                details={
+                    "download_id": download_id,
+                    "status": status,
+                    "warning": redact_string(warning),
+                },
+            )
+            await self._event_bus.publish(
+                "lifecycle.notification",
+                notif_event.model_dump(mode="json"),
+                media_type=media_type_str,
+            )
 
     # --- Automated Completed Download Import (Feature 004 Listener) ---
 

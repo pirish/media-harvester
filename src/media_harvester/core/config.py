@@ -195,6 +195,11 @@ class InstanceConfig(BaseSettings):
     import_io_concurrency: int = Field(default=4, ge=1, le=32)
     import_stability_check_ms: int = Field(default=50, ge=0, le=5000)
 
+    allow_custom_scripts: bool = Field(default=False)
+    notification_default_debounce_seconds: float = Field(default=5.0, ge=0.0, le=300.0)
+    notification_max_retry_attempts: int = Field(default=3, ge=1, le=10)
+    notification_delivery_retention_days: int = Field(default=30, ge=1, le=365)
+
     @classmethod
     def settings_customise_sources(
         cls,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { NotificationsPanel } from "../../components/NotificationsPanel";
 import {
   tvApi,
   type MultiEpisodeStyle,
@@ -296,6 +297,10 @@ export function TvSettingsView({ isAdmin, rootFolders, onChanged }: Props) {
           )}
         </form>
       )}
+
+      <div style={{ marginTop: "1.25rem" }}>
+        <NotificationsPanel mediaType="tv" isAdmin={isAdmin} canMutate={isAdmin} />
+      </div>
     </section>
   );
 }

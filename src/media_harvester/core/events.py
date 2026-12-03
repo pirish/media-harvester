@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -12,6 +12,8 @@ from uuid import uuid4
 from media_harvester.core.auth.contracts import AuthorizationService, Principal
 from media_harvester.core.db.base import utcnow
 from media_harvester.core.logging import redact_value
+
+EventListener = Callable[["SystemEvent"], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,15 @@ class EventBus:
     def __init__(self, *, max_queue_size: int = 256) -> None:
         self._max_queue_size = max_queue_size
         self._subscribers: set[asyncio.Queue[SystemEvent]] = set()
+        self._listeners: list[EventListener] = []
+
+    def add_listener(self, listener: EventListener) -> None:
+        if listener not in self._listeners:
+            self._listeners.append(listener)
+
+    def remove_listener(self, listener: EventListener) -> None:
+        with suppress(ValueError):
+            self._listeners.remove(listener)
 
     async def publish(
         self,
@@ -55,6 +66,9 @@ class EventBus:
                     queue.get_nowait()
             with suppress(asyncio.QueueFull):
                 queue.put_nowait(evt)
+        for listener in list(self._listeners):
+            with suppress(Exception):
+                await listener(evt)
         return evt
 
     async def subscribe(

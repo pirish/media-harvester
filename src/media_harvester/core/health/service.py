@@ -15,6 +15,8 @@ from media_harvester.core.db.models import HealthCheckResult
 from media_harvester.core.events import EventBus
 from media_harvester.core.health.contracts import HealthCheck, HealthCheckOutcome, HealthSeverity
 from media_harvester.core.logging import redact_string
+from media_harvester.core.notifications.models import NotificationEvent
+from media_harvester.core.plugins.contracts import NotificationTrigger
 from media_harvester.core.tasks.contracts import TaskQueueBackend
 
 
@@ -172,9 +174,11 @@ class HealthService:
                 )
             outcomes.append(outcome)
 
+        prior_severities: dict[str, str | None] = {}
         async with self._db.session() as session:
             for item in outcomes:
                 existing = await session.get(HealthCheckResult, item.check_key)
+                prior_severities[item.check_key] = existing.severity if existing else None
                 if existing is None:
                     session.add(
                         HealthCheckResult(
@@ -204,6 +208,35 @@ class HealthService:
                 item.model_dump(mode="json"),
                 media_type=item.media_type,
             )
+            prev = prior_severities.get(item.check_key)
+            trigger: NotificationTrigger | None = None
+            if item.severity in ("warning", "error"):
+                if prev in (None, "ok") or (prev == "warning" and item.severity == "error"):
+                    trigger = "on_health_issue"
+            elif item.severity == "ok" and prev in ("warning", "error"):
+                trigger = "on_health_restored"
+
+            if trigger is not None:
+                redacted_msg = redact_string(item.message)
+                redacted_rem = redact_string(item.remediation)
+                notif_event = NotificationEvent(
+                    trigger=trigger,
+                    media_type=item.media_type,
+                    health_check_key=item.check_key,
+                    health_severity=item.severity,
+                    message=f"[{item.check_key}] {redacted_msg}",
+                    details={
+                        "code": item.code,
+                        "source": item.source,
+                        "remediation": redacted_rem,
+                        "previous_severity": prev,
+                    },
+                )
+                await self._event_bus.publish(
+                    "lifecycle.notification",
+                    notif_event.model_dump(mode="json"),
+                    media_type=item.media_type,
+                )
         return outcomes
 
     async def list_results(

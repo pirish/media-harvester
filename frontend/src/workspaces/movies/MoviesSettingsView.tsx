@@ -5,6 +5,7 @@ import {
   type MoviesRootFolder,
 } from "../../api/client";
 import { ImportPipelinePanel } from "../../components/ImportPipelinePanel";
+import { NotificationsPanel } from "../../components/NotificationsPanel";
 import { QualityProfilesPanel } from "../../components/QualityProfilesPanel";
 
 interface MoviesSettingsViewProps {
@@ -18,7 +19,7 @@ export function MoviesSettingsView({
   rootFolders,
   onRootFoldersChanged,
 }: MoviesSettingsViewProps) {
-  const [tab, setTab] = useState<"media" | "profiles" | "metadata">("media");
+  const [tab, setTab] = useState<"media" | "profiles" | "metadata" | "notifications">("media");
   const [newPath, setNewPath] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [prefs, setPrefs] = useState<MoviesPreferences | null>(null);
@@ -81,6 +82,14 @@ export function MoviesSettingsView({
         </button>
         <button type="button" role="tab" aria-selected={tab === "metadata"} onClick={() => setTab("metadata")}>
           Metadata & Availability
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "notifications"}
+          onClick={() => setTab("notifications")}
+        >
+          Notifications & Hooks
         </button>
       </div>
 
@@ -172,6 +181,10 @@ export function MoviesSettingsView({
             <small>Administrator privileges are required to edit Movies preferences.</small>
           )}
         </form>
+      )}
+
+      {tab === "notifications" && (
+        <NotificationsPanel mediaType="movies" isAdmin={isAdmin} canMutate={isAdmin} />
       )}
     </section>
   );

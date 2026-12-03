@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient, type QualityDefinition, type QualityProfile } from "../../api/client";
+import { NotificationsPanel } from "../../components/NotificationsPanel";
 import {
   audiobooksApi,
   formatBytes,
@@ -195,6 +196,10 @@ export function AudiobooksSettingsView({ isAdmin, rootFolders, profiles, onChang
           ))}
         </tbody>
       </table>
+
+      <div style={{ marginTop: "1.25rem" }}>
+        <NotificationsPanel mediaType="audiobooks" isAdmin={isAdmin} canMutate={isAdmin} />
+      </div>
     </section>
   );
 }

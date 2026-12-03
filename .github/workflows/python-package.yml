@@ -2,7 +2,6 @@ name: Python Package
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*"
   pull_request:
@@ -13,6 +12,20 @@ on:
       - ".github/workflows/python-package.yml"
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.2.0) triggered by Release workflow"
+        type: string
+        default: ""
+      attach_release:
+        description: "Attach wheel, sdist, and checksums to GitHub Release"
+        type: boolean
+        default: true
+      publish_target:
+        description: "Optional publish target (none, testpypi, pypi)"
+        type: string
+        default: "none"
   workflow_dispatch:
     inputs:
       publish_target:
@@ -25,7 +38,7 @@ on:
           - "pypi"
 
 concurrency:
-  group: python-package-${{ github.ref }}
+  group: python-package-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -35,6 +48,8 @@ jobs:
   build:
     name: Build & Verify Wheel/Sdist
     runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -49,19 +64,40 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Align package version with release tag (if tagged)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Resolve release tag
+        id: resolve
         shell: bash
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          REL_TAG="${{ inputs.release_tag }}"
+          if [ -z "$REL_TAG" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            REL_TAG="${GITHUB_REF_NAME}"
+          elif [ -z "$REL_TAG" ] && [ "${{ github.event_name }}" = "release" ]; then
+            REL_TAG="${{ github.event.release.tag_name }}"
+          fi
+          echo "release_tag=$REL_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Align package version with release tag (if tagged)
+        if: steps.resolve.outputs.release_tag != ''
+        shell: bash
+        run: |
+          TAG_VERSION="${{ steps.resolve.outputs.release_tag }}"
+          TAG_VERSION="${TAG_VERSION#v}"
           python3 -c '
           import re, sys
           from pathlib import Path
           ver = sys.argv[1]
           p = Path("pyproject.toml")
           txt = p.read_text(encoding="utf-8")
-          updated = re.sub(r"(?m)^version\s*=\s*\"[^\"]+\"", f"version = \"{ver}\"", txt, count=1)
-          p.write_text(updated, encoding="utf-8")
+          p.write_text(
+              re.sub(r"(?m)^version\s*=\s*\"[^\"]+\"", f"version = \"{ver}\"", txt, count=1),
+              encoding="utf-8",
+          )
+          init_p = Path("src/media_harvester/__init__.py")
+          init_txt = init_p.read_text(encoding="utf-8")
+          init_p.write_text(
+              re.sub(r"(?m)^__version__\s*=\s*\"[^\"]+\"", f"__version__ = \"{ver}\"", init_txt, count=1),
+              encoding="utf-8",
+          )
           ' "$TAG_VERSION"
 
       - name: Build sdist and wheel
@@ -93,7 +129,7 @@ jobs:
   publish-testpypi:
     name: Publish to TestPyPI
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_target == 'testpypi'
+    if: inputs.publish_target == 'testpypi'
     runs-on: ubuntu-latest
     environment:
       name: testpypi
@@ -117,8 +153,8 @@ jobs:
     name: Publish to PyPI
     needs: build
     if: >
-      (github.event_name == 'release' && github.event.action == 'published') ||
-      (github.event_name == 'workflow_dispatch' && inputs.publish_target == 'pypi')
+      inputs.publish_target == 'pypi' ||
+      (vars.PYPI_PUBLISH_ENABLED == 'true' && needs.build.outputs.release_tag != '')
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -140,7 +176,9 @@ jobs:
   attach-release:
     name: Attach Python Artifacts to GitHub Release
     needs: build
-    if: github.event_name == 'release' && github.event.action == 'published'
+    if: >
+      needs.build.outputs.release_tag != '' &&
+      (github.event_name == 'release' || (github.event_name == 'workflow_call' && inputs.attach_release))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -155,4 +193,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" dist/*.whl dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          gh release upload "${{ needs.build.outputs.release_tag }}" dist/*.whl dist/*.tar.gz dist/SHA256SUMS.txt --clobber

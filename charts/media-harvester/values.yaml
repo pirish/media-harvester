@@ -161,6 +161,13 @@ config:
     ioConcurrency: 4
     stabilityCheckMs: 50
 
+  notifications:
+    # -- Boot-time opt-in gate for admin-only local Custom Script notification targets (HARVESTER_ALLOW_CUSTOM_SCRIPTS).
+    allowCustomScripts: false
+    defaultDebounceSeconds: 5.0
+    maxRetryAttempts: 3
+    deliveryRetentionDays: 30
+
   # -- Arbitrary additional keys merged verbatim into config.yaml (forward-compatible for future options)
   extraConfig: {}
 

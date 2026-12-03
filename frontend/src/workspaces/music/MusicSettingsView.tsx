@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { QualityProfile } from "../../api/client";
+import { NotificationsPanel } from "../../components/NotificationsPanel";
 import {
   musicApi,
   type MusicMetadataProfile,
@@ -335,6 +336,10 @@ export function MusicSettingsView({
           </div>
         </div>
       )}
+
+      <div style={{ marginTop: "1.25rem" }}>
+        <NotificationsPanel mediaType="music" isAdmin={isAdmin} canMutate={isAdmin} />
+      </div>
     </section>
   );
 }

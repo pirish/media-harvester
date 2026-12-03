@@ -625,8 +625,107 @@ class SeederRetentionSpecification:
         return rejections
 
 
+_LANGUAGE_ALIASES: dict[str, tuple[str, str]] = {
+    "en": ("en", "English"),
+    "eng": ("en", "English"),
+    "english": ("en", "English"),
+    "es": ("es", "Spanish"),
+    "spa": ("es", "Spanish"),
+    "spanish": ("es", "Spanish"),
+    "espanol": ("es", "Spanish"),
+    "español": ("es", "Spanish"),
+    "de": ("de", "German"),
+    "deu": ("de", "German"),
+    "ger": ("de", "German"),
+    "german": ("de", "German"),
+    "deutsch": ("de", "German"),
+    "fr": ("fr", "French"),
+    "fra": ("fr", "French"),
+    "fre": ("fr", "French"),
+    "french": ("fr", "French"),
+    "francais": ("fr", "French"),
+    "français": ("fr", "French"),
+    "it": ("it", "Italian"),
+    "ita": ("it", "Italian"),
+    "italian": ("it", "Italian"),
+    "italiano": ("it", "Italian"),
+    "pt": ("pt", "Portuguese"),
+    "por": ("pt", "Portuguese"),
+    "portuguese": ("pt", "Portuguese"),
+    "ru": ("ru", "Russian"),
+    "rus": ("ru", "Russian"),
+    "russian": ("ru", "Russian"),
+    "ja": ("ja", "Japanese"),
+    "jp": ("ja", "Japanese"),
+    "jpn": ("ja", "Japanese"),
+    "japanese": ("ja", "Japanese"),
+    "zh": ("zh", "Chinese"),
+    "zho": ("zh", "Chinese"),
+    "chi": ("zh", "Chinese"),
+    "chinese": ("zh", "Chinese"),
+    "nl": ("nl", "Dutch"),
+    "nld": ("nl", "Dutch"),
+    "dut": ("nl", "Dutch"),
+    "dutch": ("nl", "Dutch"),
+    "pl": ("pl", "Polish"),
+    "pol": ("pl", "Polish"),
+    "polish": ("pl", "Polish"),
+    "sv": ("sv", "Swedish"),
+    "swe": ("sv", "Swedish"),
+    "swedish": ("sv", "Swedish"),
+    "ko": ("ko", "Korean"),
+    "kor": ("ko", "Korean"),
+    "korean": ("ko", "Korean"),
+}
+
+
+def canonicalize_language(raw: str) -> tuple[str, str]:
+    """Return `(iso2_code, display_name)` for a language code or name."""
+    cleaned = raw.strip().lower().replace("_", "-")
+    if "-" in cleaned:
+        cleaned = cleaned.split("-", 1)[0]
+    if cleaned in _LANGUAGE_ALIASES:
+        return _LANGUAGE_ALIASES[cleaned]
+    return (cleaned or "en", raw.strip().title() if raw.strip() else "English")
+
+
+class LanguageAllowedSpecification:
+    """Enforces optional allowed_languages filter (e.g., Books profiles, Q3)."""
+
+    def evaluate(
+        self,
+        state: CandidateEvaluationState,
+        snapshot: EvaluationSnapshot,
+        context: DecisionContext,
+    ) -> list[DecisionRejection]:
+        if not context.allowed_languages:
+            return []
+        # Q3: untagged releases are compatible with the profile's default language.
+        if state.parsed.extra_tokens.get("language_explicit") is False:
+            return []
+        allowed_codes = {
+            canonicalize_language(lang)[0]
+            for lang in context.allowed_languages
+            if lang.strip()
+        }
+        if not allowed_codes or "any" in allowed_codes or "*" in allowed_codes:
+            return []
+        cand_code, cand_display = canonicalize_language(state.parsed.language)
+        if cand_code not in allowed_codes:
+            domain_label = "Books" if context.media_type == "books" else context.media_type.title()
+            return [
+                DecisionRejection(
+                    code="LANGUAGE_NOT_ALLOWED",
+                    message=f"Language {cand_display} not allowed by {domain_label} profile",
+                    severity="permanent",
+                )
+            ]
+        return []
+
+
 DEFAULT_SPECIFICATIONS: tuple[ReleaseSpecification, ...] = (
     EntityMatchSpecification(),
+    LanguageAllowedSpecification(),
     BlocklistSpecification(),
     ProtocolClientAvailabilitySpecification(),
     QualityAllowedSpecification(),

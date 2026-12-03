@@ -175,6 +175,7 @@ class DecisionContext(BaseModel):
     existing_custom_format_score: int | None = None
     duration_minutes: float | None = Field(default=None, gt=0.0)
     tags: list[str] = Field(default_factory=list)
+    allowed_languages: list[str] = Field(default_factory=list)
     max_usenet_age_days: int | None = Field(default=None, ge=0)
     enforce_client_availability: bool = False
 

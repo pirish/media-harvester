@@ -567,8 +567,43 @@ class MetadataProviderPlugin(BasePlugin[TConfig], ABC):
     ) -> dict[str, Any] | None: ...
 
 
+NotificationTrigger = Literal[
+    "on_grab",
+    "on_import",
+    "on_upgrade",
+    "on_rename",
+    "on_delete",
+    "on_download_failed",
+    "on_manual_interaction_required",
+    "on_health_issue",
+    "on_health_restored",
+]
+
+ALL_NOTIFICATION_TRIGGERS: tuple[NotificationTrigger, ...] = (
+    "on_grab",
+    "on_import",
+    "on_upgrade",
+    "on_rename",
+    "on_delete",
+    "on_download_failed",
+    "on_manual_interaction_required",
+    "on_health_issue",
+    "on_health_restored",
+)
+
+
 class NotificationPlugin(BasePlugin[TConfig], ABC):
-    """Contract for messaging webhooks and read-only downstream library scan pings."""
+    """Contract for messaging webhooks, scripts, and read-only downstream library scan pings."""
+
+    supported_triggers: ClassVar[tuple[NotificationTrigger, ...]] = ALL_NOTIFICATION_TRIGGERS
+    default_triggers: ClassVar[tuple[NotificationTrigger, ...]] = (
+        "on_import",
+        "on_upgrade",
+        "on_health_issue",
+    )
+    default_debounce_seconds: ClassVar[float] = 5.0
+    supports_path_mapping: ClassVar[bool] = False
+    requires_admin: ClassVar[bool] = False
 
     @abstractmethod
     async def send(
@@ -578,6 +613,25 @@ class NotificationPlugin(BasePlugin[TConfig], ABC):
         event_name: str,
         payload: dict[str, Any],
     ) -> None: ...
+
+    async def send_event(
+        self,
+        config: TConfig,
+        ctx: PluginContext,
+        event: Any,
+    ) -> dict[str, Any]:
+        """Dispatch a typed NotificationEvent (delegates to legacy `send()` by default)."""
+        if hasattr(event, "model_dump"):
+            payload = event.model_dump(mode="json")
+            trigger = str(getattr(event, "trigger", "on_import"))
+        elif isinstance(event, dict):
+            payload = dict(event)
+            trigger = str(event.get("trigger", "on_import"))
+        else:
+            payload = {"raw": str(event)}
+            trigger = "on_import"
+        await self.send(config, ctx, trigger, payload)
+        return {"ok": True}
 
 
 class MediaModulePlugin(BasePlugin[TConfig], ABC):

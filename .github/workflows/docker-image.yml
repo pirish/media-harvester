@@ -2,7 +2,6 @@ name: Docker Image
 
 on:
   push:
-    branches: [main]
     tags:
       - "v*"
   pull_request:
@@ -15,6 +14,16 @@ on:
       - ".github/workflows/docker-image.yml"
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.2.0) triggered by Release workflow"
+        type: string
+        default: ""
+      push_image:
+        description: "Push built image to GHCR"
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       push_image:
@@ -23,7 +32,7 @@ on:
         default: true
 
 concurrency:
-  group: docker-image-${{ github.ref }}
+  group: docker-image-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -50,20 +59,41 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Determine whether to push image
-        id: push_policy
+      - name: Determine push policy & release tag metadata
+        id: policy
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "push=false" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.push_image }}" != "true" ]; then
             echo "push=false" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.push_image }}" != "true" ]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
           else
             echo "push=true" >> "$GITHUB_OUTPUT"
           fi
 
+          REL_TAG="${{ inputs.release_tag }}"
+          if [ -z "$REL_TAG" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            REL_TAG="${GITHUB_REF_NAME}"
+          elif [ -z "$REL_TAG" ] && [ "${{ github.event_name }}" = "release" ]; then
+            REL_TAG="${{ github.event.release.tag_name }}"
+          fi
+
+          VER="${REL_TAG#v}"
+          MAJOR=""
+          MINOR=""
+          if [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          fi
+          echo "release_tag=$REL_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
+
       - name: Log in to GitHub Container Registry
-        if: steps.push_policy.outputs.push == 'true'
+        if: steps.policy.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -81,8 +111,11 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
+            type=raw,value=${{ steps.policy.outputs.version }},enable=${{ steps.policy.outputs.version != '' }}
+            type=raw,value=${{ steps.policy.outputs.minor }},enable=${{ steps.policy.outputs.minor != '' }}
+            type=raw,value=${{ steps.policy.outputs.major }},enable=${{ steps.policy.outputs.major != '' }}
             type=sha,prefix=sha-
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || steps.policy.outputs.version != '' }}
 
       - name: Build and push Docker image
         id: build
@@ -90,15 +123,15 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
-          platforms: ${{ steps.push_policy.outputs.push == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
-          push: ${{ steps.push_policy.outputs.push == 'true' }}
+          platforms: ${{ steps.policy.outputs.push == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ steps.policy.outputs.push == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Generate artifact build provenance attestation
-        if: steps.push_policy.outputs.push == 'true'
+        if: steps.policy.outputs.push == 'true'
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
