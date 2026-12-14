@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import httpx
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 
 from media_harvester.core.downloads.models import (
     BaseDownloadClientConfig,
@@ -30,7 +30,7 @@ from media_harvester.core.plugins.contracts import (
 
 _MIN_WEBAPI_VERSION = (2, 8, 3)
 
-# In-memory SID session cache keyed by plugin instance_id
+# In-memory session cookie cache keyed by plugin instance_id ("SID=..." or "QBT_SID_<port>=...")
 _SESSION_SID_CACHE: dict[str, str] = {}
 
 _DOWNLOADING_STATES = frozenset(
@@ -61,6 +61,35 @@ def clear_qbittorrent_session_cache(instance_id: str | None = None) -> None:
         _SESSION_SID_CACHE.pop(instance_id, None)
 
 
+def _extract_session_cookie(resp: httpx.Response, http_client: httpx.AsyncClient) -> str:
+    """Extract qBittorrent session cookie (`SID` or v5.2+ `QBT_SID_<port>`) as `name=value`."""
+    for cookie_store in (resp.cookies, http_client.cookies):
+        for name, value in cookie_store.items():
+            upper = name.upper()
+            if value and (upper == "SID" or upper.startswith("QBT_SID")):
+                return f"{name}={value}"
+    for name, value in resp.cookies.items():
+        if value:
+            return f"{name}={value}"
+    return ""
+
+
+def _clear_client_session_cookies(http_client: httpx.AsyncClient) -> None:
+    stale_names = [
+        name
+        for name, _ in http_client.cookies.items()
+        if name.upper() == "SID" or name.upper().startswith("QBT_SID")
+    ]
+    for name in stale_names:
+        http_client.cookies.delete(name)
+
+
+def _safe_json(resp: httpx.Response) -> Any:
+    if resp.status_code == 204 or not resp.content:
+        return None
+    return resp.json()
+
+
 def _parse_version_tuple(raw: str) -> tuple[int, ...]:
     parts: list[int] = []
     for token in raw.strip().lstrip("vV").split("."):
@@ -82,17 +111,33 @@ class QBittorrentConfig(BaseDownloadClientConfig):
         description="Base URL of the qBittorrent WebUI (e.g., http://qbittorrent:8080).",
         json_schema_extra={"x-ui": {"order": 1, "placeholder": "http://localhost:8080"}},
     )
-    username: str = Field(
-        default="admin",
-        max_length=128,
-        title="Username",
-        description="qBittorrent WebUI username.",
-        json_schema_extra={"x-ui": {"order": 2}},
+    api_key: SecretStr | None = Field(
+        default=None,
+        title="API Key (Optional)",
+        description=(
+            "Write-only qBittorrent v5.2+ WebUI API key (sent via Authorization: Bearer). "
+            "Takes precedence over username/password; leave blank when unused."
+        ),
+        json_schema_extra={"x-ui": {"order": 2, "secret": True}},
     )
-    password: SecretStr = Field(
-        title="Password",
-        description="Write-only qBittorrent WebUI password.",
-        json_schema_extra={"x-ui": {"order": 3, "secret": True}},
+    username: str = Field(
+        default="",
+        max_length=128,
+        title="Username (Optional)",
+        description=(
+            "Optional qBittorrent WebUI username. Leave blank when authentication is "
+            "disabled on local services or when using an API key."
+        ),
+        json_schema_extra={"x-ui": {"order": 3}},
+    )
+    password: SecretStr | None = Field(
+        default=None,
+        title="Password (Optional)",
+        description=(
+            "Optional write-only qBittorrent WebUI password. Leave blank when authentication "
+            "is disabled on local services or when using an API key."
+        ),
+        json_schema_extra={"x-ui": {"order": 4, "secret": True}},
     )
     sequential_download: bool = Field(
         default=False,
@@ -106,6 +151,28 @@ class QBittorrentConfig(BaseDownloadClientConfig):
         description="Request first and last piece priority by default.",
         json_schema_extra={"x-ui": {"order": 36}},
     )
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def _empty_api_key_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            return value if value.get_secret_value().strip() else None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("password", mode="before")
+    @classmethod
+    def _empty_password_to_none(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            return value if value.get_secret_value() != "" else None
+        if isinstance(value, str) and value == "":
+            return None
+        return value
 
 
 class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
@@ -129,8 +196,10 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
         category="download_clients",
         author="Media Harvester Core",
         description=(
-            "Built-in qBittorrent WebUI API v2 download client with transparent session "
-            "re-authentication, category/tag assignment, seed limits, and seeding-safe removal."
+            "Built-in qBittorrent WebUI API v2 download client with optional authentication "
+            "(API key, username/password with transparent session re-authentication, or "
+            "unauthenticated local access), category/tag assignment, seed limits, and "
+            "seeding-safe removal."
         ),
         capabilities={
             "protocol": "torrent",
@@ -143,27 +212,57 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
     def _endpoint(self, config: QBittorrentConfig, path: str) -> str:
         return f"{str(config.base_url).rstrip('/')}/{path.lstrip('/')}"
 
+    def _get_api_key(self, config: QBittorrentConfig) -> str | None:
+        if config.api_key is None:
+            return None
+        raw = config.api_key.get_secret_value().strip()
+        if not raw:
+            return None
+        if raw.lower().startswith("bearer "):
+            raw = raw[7:].strip()
+        return raw or None
+
+    def _auth_mode(self, config: QBittorrentConfig) -> Literal["api_key", "credentials", "none"]:
+        if self._get_api_key(config) is not None:
+            return "api_key"
+        if config.username.strip():
+            return "credentials"
+        return "none"
+
     async def _login(
         self,
         config: QBittorrentConfig,
         ctx: PluginContext,
     ) -> str:
+        _clear_client_session_cookies(ctx.http_client)
+        password_val = config.password.get_secret_value() if config.password is not None else ""
         resp = await ctx.http_client.post(
             self._endpoint(config, "/api/v2/auth/login"),
             data={
                 "username": config.username,
-                "password": config.password.get_secret_value(),
+                "password": password_val,
             },
         )
-        if resp.status_code == 403 or resp.text.strip().lower() != "ok.":
+        # qBittorrent <5.2 returns HTTP 200 with "Ok." (or "Fails." on bad credentials).
+        # qBittorrent >=5.2 returns HTTP 204 No Content on success, 401 on bad credentials,
+        # and 403 when IP-banned.
+        if resp.status_code == 204:
+            login_ok = True
+        elif 200 <= resp.status_code < 300:
+            body = resp.text.strip().lower()
+            login_ok = body in ("ok.", "")
+        else:
+            login_ok = False
+
+        if not login_ok:
             raise DownloadClientProtocolError(
                 f"qBittorrent authentication failed (HTTP {resp.status_code}).",
                 code="QBIT_AUTH_FAILED",
             )
-        sid = resp.cookies.get("SID") or ctx.http_client.cookies.get("SID") or ""
-        if sid:
-            _SESSION_SID_CACHE[ctx.instance_id] = sid
-        return sid
+        cookie = _extract_session_cookie(resp, ctx.http_client)
+        if cookie:
+            _SESSION_SID_CACHE[ctx.instance_id] = cookie
+        return cookie
 
     async def _request(
         self,
@@ -176,11 +275,20 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
         data: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
     ) -> httpx.Response:
-        sid = _SESSION_SID_CACHE.get(ctx.instance_id)
-        if not sid:
-            sid = await self._login(config, ctx)
+        mode = self._auth_mode(config)
+        headers: dict[str, str] | None = None
 
-        headers = {"Cookie": f"SID={sid}"} if sid else None
+        if mode == "api_key":
+            api_key = self._get_api_key(config)
+            assert api_key is not None
+            headers = {"Authorization": f"Bearer {api_key}"}
+        elif mode == "credentials":
+            cookie = _SESSION_SID_CACHE.get(ctx.instance_id)
+            if not cookie:
+                cookie = await self._login(config, ctx)
+            if cookie:
+                headers = {"Cookie": cookie}
+
         resp = await ctx.http_client.request(
             method,
             self._endpoint(config, path),
@@ -189,18 +297,36 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
             files=files,
             headers=headers,
         )
-        if resp.status_code == 403:
-            # Session SID expired — re-authenticate transparently and retry once
-            _SESSION_SID_CACHE.pop(ctx.instance_id, None)
-            sid = await self._login(config, ctx)
-            headers = {"Cookie": f"SID={sid}"} if sid else None
-            resp = await ctx.http_client.request(
-                method,
-                self._endpoint(config, path),
-                params=params,
-                data=data,
-                files=files,
-                headers=headers,
+        if resp.status_code in (401, 403):
+            if mode == "credentials":
+                # Session cookie expired — re-authenticate transparently and retry once
+                _SESSION_SID_CACHE.pop(ctx.instance_id, None)
+                cookie = await self._login(config, ctx)
+                retry_headers = {"Cookie": cookie} if cookie else None
+                resp = await ctx.http_client.request(
+                    method,
+                    self._endpoint(config, path),
+                    params=params,
+                    data=data,
+                    files=files,
+                    headers=retry_headers,
+                )
+            elif mode == "api_key":
+                raise DownloadClientProtocolError(
+                    f"qBittorrent API key authentication failed (HTTP {resp.status_code}).",
+                    code="QBIT_AUTH_FAILED",
+                )
+            else:
+                raise DownloadClientProtocolError(
+                    f"qBittorrent requires authentication (HTTP {resp.status_code}). "
+                    "Configure an API key or username/password, or enable local auth bypass.",
+                    code="QBIT_AUTH_FAILED",
+                )
+
+        if resp.status_code in (401, 403):
+            raise DownloadClientProtocolError(
+                f"qBittorrent authentication failed (HTTP {resp.status_code}).",
+                code="QBIT_AUTH_FAILED",
             )
 
         if resp.status_code >= 400:
@@ -216,7 +342,7 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
         ctx: PluginContext,
     ) -> list[str]:
         resp = await self._request(config, ctx, "GET", "/api/v2/torrents/categories")
-        payload = resp.json()
+        payload = _safe_json(resp)
         if isinstance(payload, dict):
             return sorted(str(k) for k in payload)
         return []
@@ -228,7 +354,8 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
     ) -> ConnectionTestResult:
         try:
             _SESSION_SID_CACHE.pop(ctx.instance_id, None)
-            await self._login(config, ctx)
+            _clear_client_session_cookies(ctx.http_client)
+            auth_mode = self._auth_mode(config)
             ver_resp = await self._request(config, ctx, "GET", "/api/v2/app/webapiVersion")
             version_str = ver_resp.text.strip()
             parsed = _parse_version_tuple(version_str)
@@ -259,6 +386,7 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
             details={
                 "webapi_version": version_str,
                 "protocol": "torrent",
+                "auth_mode": auth_mode,
                 "categories": categories,
             },
         )
@@ -281,7 +409,7 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
                 "/api/v2/torrents/info",
                 params={"hashes": expected_hash},
             )
-            existing_items = existing_resp.json()
+            existing_items = _safe_json(existing_resp)
             if isinstance(existing_items, list) and existing_items:
                 return DownloadSubmissionResult(
                     external_id=expected_hash,
@@ -340,7 +468,7 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
             info_resp = await self._request(
                 config, ctx, "GET", "/api/v2/torrents/info", params=info_params
             )
-            items = info_resp.json()
+            items = _safe_json(info_resp)
             if isinstance(items, list) and items:
                 raw_hash = str(items[0].get("hash") or "").strip().lower()
                 external_id = raw_hash or f"qbit-{options.title[:32]}"
@@ -366,12 +494,12 @@ class QBittorrentClientPlugin(DownloadClientPlugin[QBittorrentConfig]):
                 resp = await self._request(
                     config, ctx, "GET", "/api/v2/torrents/info", params={"category": cat}
                 )
-                data = resp.json()
+                data = _safe_json(resp)
                 if isinstance(data, list):
                     raw_items.extend(x for x in data if isinstance(x, dict))
         else:
             resp = await self._request(config, ctx, "GET", "/api/v2/torrents/info")
-            data = resp.json()
+            data = _safe_json(resp)
             if isinstance(data, list):
                 raw_items.extend(x for x in data if isinstance(x, dict))
 

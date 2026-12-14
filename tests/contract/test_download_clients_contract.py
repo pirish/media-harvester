@@ -360,6 +360,260 @@ async def test_qbittorrent_version_check_duplicate_and_seeding_complete() -> Non
 
 
 @pytest.mark.asyncio
+async def test_qbittorrent_v52_204_login_port_cookie_and_401_reauth() -> None:
+    clear_qbittorrent_session_cache()
+    state: dict[str, Any] = {
+        "login_calls": 0,
+        "expired_once": False,
+        "seen_cookies": [],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/api/v2/auth/login"):
+            state["login_calls"] += 1
+            body = request.content.decode("utf-8")
+            if "password=wrong" in body:
+                return httpx.Response(401, text="")
+            return httpx.Response(
+                204,
+                headers={"Set-Cookie": f"QBT_SID_8080=v52-sid-{state['login_calls']}; Path=/"},
+            )
+        cookie_hdr = request.headers.get("cookie", "")
+        state["seen_cookies"].append(cookie_hdr)
+        if not cookie_hdr.startswith("QBT_SID_8080="):
+            return httpx.Response(401, text="")
+        if path.endswith("/api/v2/app/webapiVersion"):
+            return httpx.Response(200, text="2.14.1")
+        if path.endswith("/api/v2/torrents/categories"):
+            return httpx.Response(200, json={"harvester-movies": {"name": "harvester-movies"}})
+        if path.endswith("/api/v2/torrents/info"):
+            if not state["expired_once"]:
+                state["expired_once"] = True
+                return httpx.Response(401, text="")
+            return httpx.Response(200, json=[])
+        if path.endswith("/api/v2/torrents/add"):
+            return httpx.Response(204)
+        if path.endswith("/api/v2/torrents/delete"):
+            return httpx.Response(204)
+        return httpx.Response(404)
+
+    plugin = QBittorrentClientPlugin()
+    cfg = QBittorrentConfig(
+        base_url=_http_url("http://qbt-v52.local:8080"),
+        username="admin",
+        password=SecretStr("secret"),
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        ctx = PluginContext(
+            instance_id="qbt-v52",
+            plugin_id="qbittorrent",
+            http_client=client,
+            logger=structlog.get_logger("test.qbt.v52"),
+        )
+        res = await plugin.test_connection(cfg, ctx)
+        assert res.ok is True
+        assert res.details["webapi_version"] == "2.14.1"
+        assert res.details["auth_mode"] == "credentials"
+        assert state["login_calls"] == 1
+
+        # Trigger 401 on /torrents/info -> transparent re-login with refreshed QBT_SID_8080 cookie
+        queue = await plugin.get_queue(cfg, ctx)
+        assert queue == []
+        assert state["login_calls"] == 2
+        assert "QBT_SID_8080=v52-sid-2" in state["seen_cookies"][-1]
+
+        # 204 responses on add and delete succeed cleanly
+        sub = await plugin.add_download(
+            cfg,
+            ctx,
+            ReleasePayload(
+                kind="magnet_uri",
+                magnet_uri=f"magnet:?xt=urn:btih:{SAMPLE_HASH}",
+                info_hash=SAMPLE_HASH,
+            ),
+            DownloadOptions(title="V52.Release", category="harvester-movies"),
+        )
+        assert sub.external_id == SAMPLE_HASH
+        assert await plugin.remove_download(cfg, ctx, SAMPLE_HASH) is True
+
+        # Wrong credentials returning HTTP 401 fail cleanly
+        bad_cfg = QBittorrentConfig(
+            base_url=_http_url("http://qbt-v52.local:8080"),
+            username="admin",
+            password=SecretStr("wrong"),
+        )
+        bad_res = await plugin.test_connection(bad_cfg, ctx)
+        assert bad_res.ok is False
+        assert bad_res.details["code"] == "QBIT_AUTH_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_qbittorrent_optional_auth_unauthenticated_local(tmp_path: Path) -> None:
+    clear_qbittorrent_session_cache()
+    state: dict[str, Any] = {
+        "login_calls": 0,
+        "auth_headers": [],
+        "cookie_headers": [],
+        "require_auth": False,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/api/v2/auth/login"):
+            state["login_calls"] += 1
+            return httpx.Response(403, text="Login should not be called without credentials")
+        state["auth_headers"].append(request.headers.get("authorization"))
+        state["cookie_headers"].append(request.headers.get("cookie"))
+        if state["require_auth"]:
+            return httpx.Response(403, text="Forbidden")
+        if path.endswith("/api/v2/app/webapiVersion"):
+            return httpx.Response(200, text="2.14.1")
+        if path.endswith("/api/v2/torrents/categories"):
+            return httpx.Response(200, json={"harvester-movies": {"name": "harvester-movies"}})
+        if path.endswith("/api/v2/torrents/info"):
+            return httpx.Response(200, json=[])
+        if path.endswith("/api/v2/torrents/add"):
+            return httpx.Response(204)
+        if path.endswith("/api/v2/torrents/delete"):
+            return httpx.Response(204)
+        return httpx.Response(404)
+
+    # Schema marks api_key, username, and password as optional
+    registry = PluginRegistry.from_discovery(
+        builtin_plugins=(QBittorrentClientPlugin,),
+        plugins_local_enabled=False,
+        entry_points_fn=lambda **_kw: (),
+    )
+    schema = registry.get_schema("qbittorrent")
+    assert schema is not None
+    fields_by_key = {f.key: f for f in schema.ui_fields}
+    assert fields_by_key["base_url"].required is True
+    assert fields_by_key["api_key"].required is False
+    assert fields_by_key["api_key"].secret is True
+    assert fields_by_key["username"].required is False
+    assert fields_by_key["password"].required is False
+
+    # Empty strings for optional secrets normalize to None
+    cfg_empty = QBittorrentConfig.model_validate(
+        {
+            "base_url": "http://localhost:8080",
+            "api_key": "",
+            "username": "",
+            "password": "",
+        }
+    )
+    assert cfg_empty.api_key is None
+    assert cfg_empty.password is None
+
+    # Full contract compliance with only base_url (no auth configured)
+    transport = httpx.MockTransport(handler)
+    await assert_plugin_contract_compliance(
+        QBittorrentClientPlugin,
+        valid_settings={"base_url": "http://localhost:8080"},
+        invalid_settings={"base_url": "not-a-url"},
+        tmp_path=tmp_path,
+        mock_transport=transport,
+        verify_download_submission=True,
+    )
+    assert state["login_calls"] == 0
+    assert all(h is None for h in state["auth_headers"])
+    assert all(c is None for c in state["cookie_headers"])
+
+    # When server requires auth and none is configured, return clear QBIT_AUTH_FAILED
+    state["require_auth"] = True
+    plugin = QBittorrentClientPlugin()
+    async with httpx.AsyncClient(transport=transport) as client:
+        ctx = PluginContext(
+            instance_id="qbt-local-auth-req",
+            plugin_id="qbittorrent",
+            http_client=client,
+            logger=structlog.get_logger("test.qbt.local"),
+        )
+        res = await plugin.test_connection(cfg_empty, ctx)
+        assert res.ok is False
+        assert res.details["code"] == "QBIT_AUTH_FAILED"
+        assert "requires authentication" in res.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_qbittorrent_api_key_authentication_and_precedence(tmp_path: Path) -> None:
+    clear_qbittorrent_session_cache()
+    expected_key = "qbt_1234567890abcdef1234567890ab"
+    state: dict[str, Any] = {
+        "login_calls": 0,
+        "auth_headers": [],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/api/v2/auth/login"):
+            state["login_calls"] += 1
+            return httpx.Response(403, text="API keys must not call /auth/login")
+        auth = request.headers.get("authorization")
+        state["auth_headers"].append(auth)
+        if auth != f"Bearer {expected_key}":
+            return httpx.Response(401, text="Unauthorized")
+        if path.endswith("/api/v2/app/webapiVersion"):
+            return httpx.Response(200, text="2.14.1")
+        if path.endswith("/api/v2/torrents/categories"):
+            return httpx.Response(200, json={"harvester-movies": {"name": "harvester-movies"}})
+        if path.endswith("/api/v2/torrents/info"):
+            return httpx.Response(200, json=[])
+        if path.endswith("/api/v2/torrents/add"):
+            return httpx.Response(204)
+        if path.endswith("/api/v2/torrents/delete"):
+            return httpx.Response(204)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    await assert_plugin_contract_compliance(
+        QBittorrentClientPlugin,
+        valid_settings={
+            "base_url": "http://qbt-apikey.local:8080",
+            "api_key": expected_key,
+        },
+        invalid_settings={"base_url": "not-a-url"},
+        tmp_path=tmp_path,
+        mock_transport=transport,
+        verify_download_submission=True,
+    )
+    assert state["login_calls"] == 0
+    assert state["auth_headers"]
+    assert all(h == f"Bearer {expected_key}" for h in state["auth_headers"])
+
+    # API key takes precedence over username/password and tolerates accidental "Bearer " prefix
+    plugin = QBittorrentClientPlugin()
+    async with httpx.AsyncClient(transport=transport) as client:
+        ctx = PluginContext(
+            instance_id="qbt-apikey-precedence",
+            plugin_id="qbittorrent",
+            http_client=client,
+            logger=structlog.get_logger("test.qbt.apikey"),
+        )
+        cfg_with_both = QBittorrentConfig(
+            base_url=_http_url("http://qbt-apikey.local:8080"),
+            api_key=SecretStr(f"Bearer {expected_key}"),
+            username="admin",
+            password=SecretStr("unused-password"),
+        )
+        res = await plugin.test_connection(cfg_with_both, ctx)
+        assert res.ok is True
+        assert res.details["auth_mode"] == "api_key"
+        assert state["login_calls"] == 0
+
+        # Invalid API key returns QBIT_AUTH_FAILED without attempting /auth/login
+        cfg_bad_key = QBittorrentConfig(
+            base_url=_http_url("http://qbt-apikey.local:8080"),
+            api_key=SecretStr("qbt_invalidkey"),
+        )
+        bad_res = await plugin.test_connection(cfg_bad_key, ctx)
+        assert bad_res.ok is False
+        assert bad_res.details["code"] == "QBIT_AUTH_FAILED"
+        assert state["login_calls"] == 0
+
+
+@pytest.mark.asyncio
 async def test_sabnzbd_contract_compliance_and_priority_mapping(tmp_path: Path) -> None:
     transport, state = _build_sab_transport()
 
