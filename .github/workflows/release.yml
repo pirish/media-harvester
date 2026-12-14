@@ -58,19 +58,30 @@ jobs:
             --bump "${{ inputs.bump || 'auto' }}" \
             --github-output "$GITHUB_OUTPUT"
 
-      - name: Create & push annotated git tag and GitHub Release
+      - name: Bump repo versions, tag, and create GitHub Release
         if: steps.version.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT_TAG: ${{ steps.version.outputs.tag }}
           NEXT_VERSION: ${{ steps.version.outputs.version }}
           PREV_TAG: ${{ steps.version.outputs.previous_tag }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG" "${{ github.sha }}"
+          git checkout -B "$TARGET_BRANCH" "${{ github.sha }}"
+          python3 scripts/next_version.py --apply-version "$NEXT_VERSION"
+
+          if ! git diff --quiet -- pyproject.toml src/media_harvester/__init__.py charts/media-harvester/Chart.yaml; then
+            git add pyproject.toml src/media_harvester/__init__.py charts/media-harvester/Chart.yaml
+            git commit -m "chore(release): bump version to $NEXT_TAG [skip release]"
+            git push origin "HEAD:refs/heads/${TARGET_BRANCH}"
+          fi
+
+          RELEASE_SHA="$(git rev-parse HEAD)"
+          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG" "$RELEASE_SHA"
           git push origin "$NEXT_TAG"
 
           NOTES_ARGS=(--generate-notes)
@@ -80,7 +91,7 @@ jobs:
 
           gh release create "$NEXT_TAG" \
             --title "Media Harvester $NEXT_TAG" \
-            --target "${{ github.sha }}" \
+            --target "$RELEASE_SHA" \
             "${NOTES_ARGS[@]}"
 
   docker:

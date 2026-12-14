@@ -53,6 +53,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -178,7 +180,7 @@ jobs:
     needs: build
     if: >
       needs.build.outputs.release_tag != '' &&
-      (github.event_name == 'release' || (github.event_name == 'workflow_call' && inputs.attach_release))
+      (github.event_name == 'release' || (inputs.release_tag != '' && inputs.attach_release))
     runs-on: ubuntu-latest
     permissions:
       contents: write

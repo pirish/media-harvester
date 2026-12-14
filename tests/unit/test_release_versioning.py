@@ -98,3 +98,36 @@ def test_skips_when_head_already_tagged_or_skip_release_marker() -> None:
     )
     assert forced.should_release is True
     assert forced.next_tag == "v0.5.0"
+
+
+def test_apply_version_to_repo_updates_chart_and_python_files(tmp_path: Path) -> None:
+    mod = _load_next_version_module()
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "media-harvester"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    init_file = tmp_path / "src" / "media_harvester" / "__init__.py"
+    init_file.parent.mkdir(parents=True)
+    init_file.write_text(
+        'from __future__ import annotations\n\n__version__ = "0.1.0"\n',
+        encoding="utf-8",
+    )
+
+    chart_file = tmp_path / "charts" / "media-harvester" / "Chart.yaml"
+    chart_file.parent.mkdir(parents=True)
+    chart_file.write_text(
+        'apiVersion: v2\nname: media-harvester\nversion: 0.1.0\nappVersion: "0.1.0"\n',
+        encoding="utf-8",
+    )
+
+    updated = mod.apply_version_to_repo("v0.2.2", repo_root=tmp_path)
+    assert len(updated) == 3
+    assert 'version = "0.2.2"' in (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
+    assert '__version__ = "0.2.2"' in init_file.read_text(encoding="utf-8")
+    chart_text = chart_file.read_text(encoding="utf-8")
+    assert "version: 0.2.2\n" in chart_text
+    assert 'appVersion: "0.2.2"\n' in chart_text
+
+    # Idempotent when already at target version
+    assert mod.apply_version_to_repo("0.2.2", repo_root=tmp_path) == []

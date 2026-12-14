@@ -27,6 +27,42 @@ _BREAKING_HEADER_RE = re.compile(r"^[a-z]+(\([^)]+\))?!:")
 _FEAT_HEADER_RE = re.compile(r"^feat(\([^)]+\))?:")
 _SKIP_RELEASE_RE = re.compile(r"\[(skip release|release skip)\]", re.IGNORECASE)
 _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"(?P<ver>[^"]+)"')
+_INIT_VERSION_RE = re.compile(r'(?m)^__version__\s*=\s*"[^"]+"')
+_CHART_VERSION_RE = re.compile(r"(?m)^version:\s*.*$")
+_CHART_APP_VERSION_RE = re.compile(r"(?m)^appVersion:\s*.*$")
+
+
+def apply_version_to_repo(version: str, repo_root: Path = Path(".")) -> list[Path]:
+    """Update version fields in pyproject.toml, __init__.py, and Helm Chart.yaml."""
+    clean_ver = version.lstrip("v").strip()
+    updated: list[Path] = []
+
+    pyproject_path = repo_root / "pyproject.toml"
+    if pyproject_path.exists():
+        txt = pyproject_path.read_text(encoding="utf-8")
+        new_txt = _PYPROJECT_VERSION_RE.sub(f'version = "{clean_ver}"', txt, count=1)
+        if new_txt != txt:
+            pyproject_path.write_text(new_txt, encoding="utf-8")
+            updated.append(pyproject_path)
+
+    init_path = repo_root / "src" / "media_harvester" / "__init__.py"
+    if init_path.exists():
+        txt = init_path.read_text(encoding="utf-8")
+        new_txt = _INIT_VERSION_RE.sub(f'__version__ = "{clean_ver}"', txt, count=1)
+        if new_txt != txt:
+            init_path.write_text(new_txt, encoding="utf-8")
+            updated.append(init_path)
+
+    chart_path = repo_root / "charts" / "media-harvester" / "Chart.yaml"
+    if chart_path.exists():
+        txt = chart_path.read_text(encoding="utf-8")
+        new_txt = _CHART_VERSION_RE.sub(f"version: {clean_ver}", txt, count=1)
+        new_txt = _CHART_APP_VERSION_RE.sub(f'appVersion: "{clean_ver}"', new_txt, count=1)
+        if new_txt != txt:
+            chart_path.write_text(new_txt, encoding="utf-8")
+            updated.append(chart_path)
+
+    return updated
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,7 +238,25 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional GITHUB_OUTPUT file path to write key=value outputs.",
     )
+    parser.add_argument(
+        "--apply-version",
+        type=str,
+        default=None,
+        help="Update pyproject.toml, __init__.py, and Helm Chart.yaml to this version and exit.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path("."),
+        help="Repository root directory (used with --apply-version).",
+    )
     args = parser.parse_args(argv)
+
+    if args.apply_version is not None:
+        changed = apply_version_to_repo(args.apply_version, repo_root=args.repo_root)
+        for path in changed:
+            print(f"updated {path}")
+        return 0
 
     existing_tags, head_tags, commit_messages = _collect_git_state()
     base_version = (

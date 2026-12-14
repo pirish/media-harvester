@@ -50,6 +50,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -125,6 +127,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -175,7 +179,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.action }}" = "published" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.publish_chart }}" = "true" ]; then
+          elif [ -n "${{ inputs.release_tag }}" ] && [ "${{ inputs.publish_chart }}" = "true" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]] || [[ "${GITHUB_REF}" == refs/tags/chart-v* ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
