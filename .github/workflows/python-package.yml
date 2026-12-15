@@ -194,5 +194,9 @@ jobs:
       - name: Upload wheel, sdist, and checksums to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "${{ needs.build.outputs.release_tag }}" dist/*.whl dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          gh release upload "${{ needs.build.outputs.release_tag }}" \
+            --repo "${{ github.repository }}" \
+            dist/*.whl dist/*.tar.gz dist/SHA256SUMS.txt \
+            --clobber

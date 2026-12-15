@@ -30,6 +30,9 @@ _PYPROJECT_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"(?P<ver>[^"]+)"')
 _INIT_VERSION_RE = re.compile(r'(?m)^__version__\s*=\s*"[^"]+"')
 _CHART_VERSION_RE = re.compile(r"(?m)^version:\s*.*$")
 _CHART_APP_VERSION_RE = re.compile(r"(?m)^appVersion:\s*.*$")
+_UV_LOCK_PKG_VERSION_RE = re.compile(
+    r'(?m)(^\[\[package\]\]\nname = "media-harvester"\nversion = ")[^"]+(")'
+)
 
 
 def apply_version_to_repo(version: str, repo_root: Path = Path(".")) -> list[Path]:
@@ -61,6 +64,14 @@ def apply_version_to_repo(version: str, repo_root: Path = Path(".")) -> list[Pat
         if new_txt != txt:
             chart_path.write_text(new_txt, encoding="utf-8")
             updated.append(chart_path)
+
+    uv_lock_path = repo_root / "uv.lock"
+    if uv_lock_path.exists():
+        txt = uv_lock_path.read_text(encoding="utf-8")
+        new_txt = _UV_LOCK_PKG_VERSION_RE.sub(rf"\g<1>{clean_ver}\g<2>", txt, count=1)
+        if new_txt != txt:
+            uv_lock_path.write_text(new_txt, encoding="utf-8")
+            updated.append(uv_lock_path)
 
     return updated
 

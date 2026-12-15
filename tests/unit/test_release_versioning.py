@@ -121,13 +121,20 @@ def test_apply_version_to_repo_updates_chart_and_python_files(tmp_path: Path) ->
         encoding="utf-8",
     )
 
+    uv_lock_file = tmp_path / "uv.lock"
+    uv_lock_file.write_text(
+        '[[package]]\nname = "media-harvester"\nversion = "0.1.0"\nsource = { editable = "." }\n',
+        encoding="utf-8",
+    )
+
     updated = mod.apply_version_to_repo("v0.2.2", repo_root=tmp_path)
-    assert len(updated) == 3
+    assert len(updated) == 4
     assert 'version = "0.2.2"' in (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
     assert '__version__ = "0.2.2"' in init_file.read_text(encoding="utf-8")
     chart_text = chart_file.read_text(encoding="utf-8")
     assert "version: 0.2.2\n" in chart_text
     assert 'appVersion: "0.2.2"\n' in chart_text
+    assert 'version = "0.2.2"' in uv_lock_file.read_text(encoding="utf-8")
 
     # Idempotent when already at target version
     assert mod.apply_version_to_repo("0.2.2", repo_root=tmp_path) == []

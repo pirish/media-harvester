@@ -74,8 +74,8 @@ jobs:
           git checkout -B "$TARGET_BRANCH" "${{ github.sha }}"
           python3 scripts/next_version.py --apply-version "$NEXT_VERSION"
 
-          if ! git diff --quiet -- pyproject.toml src/media_harvester/__init__.py charts/media-harvester/Chart.yaml; then
-            git add pyproject.toml src/media_harvester/__init__.py charts/media-harvester/Chart.yaml
+          if ! git diff --quiet -- pyproject.toml uv.lock src/media_harvester/__init__.py charts/media-harvester/Chart.yaml; then
+            git add pyproject.toml uv.lock src/media_harvester/__init__.py charts/media-harvester/Chart.yaml
             git commit -m "chore(release): bump version to $NEXT_TAG [skip release]"
             git push origin "HEAD:refs/heads/${TARGET_BRANCH}"
           fi
