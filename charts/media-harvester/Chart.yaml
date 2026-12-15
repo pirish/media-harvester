@@ -12,9 +12,9 @@ keywords:
   - music
   - audiobooks
   - books
-home: https://github.com/media-harvester/media-harvester
+home: https://github.com/pirish/media-harvester
 sources:
-  - https://github.com/media-harvester/media-harvester
+  - https://github.com/pirish/media-harvester
 maintainers:
   - name: Media Harvester Maintainers
 annotations:

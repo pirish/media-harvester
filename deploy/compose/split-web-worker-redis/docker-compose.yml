@@ -39,7 +39,7 @@ services:
       retries: 5
 
   harvester-web:
-    image: ghcr.io/media-harvester/media-harvester:latest
+    image: ghcr.io/pirish/media-harvester:latest
     restart: unless-stopped
     ports:
       - "8989:8989"
@@ -61,7 +61,7 @@ services:
       retries: 3
 
   harvester-worker:
-    image: ghcr.io/media-harvester/media-harvester:latest
+    image: ghcr.io/pirish/media-harvester:latest
     restart: unless-stopped
     deploy:
       replicas: 2

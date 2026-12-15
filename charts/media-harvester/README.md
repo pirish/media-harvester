@@ -12,7 +12,7 @@ Deploy **Media Harvester** on Kubernetes in any composable topology:
 
 ```bash
 # Install from OCI registry (GHCR)
-helm install media-harvester oci://ghcr.io/<owner>/charts/media-harvester \
+helm install media-harvester oci://ghcr.io/pirish/charts/media-harvester \
   --namespace media --create-namespace
 
 # Or install directly from this repository

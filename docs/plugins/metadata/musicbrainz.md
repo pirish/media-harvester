@@ -24,7 +24,7 @@ The built-in **MusicBrainz** plugin provides **zero-key** artist, release-group 
 | `base_url` | MusicBrainz API Base URL | `string` | `"https://musicbrainz.org/ws/2"` | Valid URL | No | MusicBrainz WS/2 API endpoint. Point this at a local mirror (e.g., `http://musicbrainz-mirror:5000/ws/2`) for unlimited throughput. |
 | `cover_art_base_url` | Cover Art Archive Base URL | `string` | `"https://coverartarchive.org"` | Valid URL | No | Base URL for fetching cover artwork cached strictly inside app storage. |
 | `rate_limit_per_second` | Rate Limit (requests/sec) | `number` | `1.0` | `> 0.0` and `<= 100.0` | No | Maximum HTTP request rate. Keep `<= 1.0` for public `musicbrainz.org`; raise (e.g., `25.0`) for private mirrors. |
-| `user_agent` | User-Agent Header | `string` | `"MediaHarvester/0.1.0 (+https://github.com/media-harvester/media-harvester)"` | 5–256 chars | No | Descriptive application `User-Agent` required by MusicBrainz API etiquette. |
+| `user_agent` | User-Agent Header | `string` | `"MediaHarvester/0.1.0 (+https://github.com/pirish/media-harvester)"` | 5–256 chars | No | Descriptive application `User-Agent` required by MusicBrainz API etiquette. |
 | `timeout_seconds` | Request Timeout (seconds) | `number` | `15.0` | `1.0`–`60.0` | No | Per-request HTTP timeout in seconds. |
 | `fetch_cover_art` | Cache Cover Art Internally | `boolean` | `true` | — | No | Fetches Cover Art Archive artwork into Media Harvester's internal cache (never writes cover files to your Music library). |
 

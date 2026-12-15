@@ -3,7 +3,7 @@
 
 services:
   media-harvester:
-    image: ghcr.io/media-harvester/media-harvester:latest
+    image: ghcr.io/pirish/media-harvester:latest
     container_name: media-harvester
     restart: unless-stopped
     ports:

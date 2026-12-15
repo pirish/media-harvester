@@ -14,7 +14,7 @@ strategy: {}
 #   type: Recreate
 
 image:
-  repository: ghcr.io/media-harvester/media-harvester
+  repository: ghcr.io/pirish/media-harvester
   pullPolicy: IfNotPresent
   # -- Overrides the image tag whose default is the chart appVersion.
   tag: ""

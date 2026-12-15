@@ -1,7 +1,7 @@
 # Plugin Contract: MusicBrainz Metadata Provider (`musicbrainz`)
 
-**Branch**: `009-media-music` | **Date**: 2026-12-02  
-**Plugin Location**: `src/media_harvester/media/music/metadata_providers.py`  
+**Branch**: `009-media-music` | **Date**: 2026-12-02
+**Plugin Location**: `src/media_harvester/media/music/metadata_providers.py`
 **Registration**: Returned exclusively by `MusicMediaModule.get_builtin_plugins()` (zero presence when `music` is disabled).
 
 ---
@@ -26,7 +26,7 @@ Rendered dynamically in UI via JSON Schema (`x-ui` metadata, Constitution Princi
 | `base_url` | `HttpUrl` / `str` | `"https://musicbrainz.org/ws/2"` | Custom mirror URL supported (`http://` or `https://`, trailing slash stripped) |
 | `cover_art_base_url` | `HttpUrl` / `str` | `"https://coverartarchive.org"` | Custom Cover Art Archive mirror supported |
 | `rate_limit_per_second` | `float` | `1.0` | `> 0.0` and `<= 100.0`; strictly enforced by async interval limiter |
-| `user_agent` | `str` | `"MediaHarvester/0.1.0 (+https://github.com/media-harvester/media-harvester)"` | Descriptive User-Agent required by MusicBrainz API etiquette |
+| `user_agent` | `str` | `"MediaHarvester/0.1.0 (+https://github.com/pirish/media-harvester)"` | Descriptive User-Agent required by MusicBrainz API etiquette |
 | `timeout_seconds` | `float` | `15.0` | `1.0 .. 60.0` |
 | `fetch_cover_art` | `bool` | `True` | When enabled, fetches cover art into `<data_dir>/cache/music/artwork/` |
 

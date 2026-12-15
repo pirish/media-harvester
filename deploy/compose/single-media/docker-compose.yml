@@ -3,7 +3,7 @@
 
 services:
   audiobooks-harvester:
-    image: ghcr.io/media-harvester/media-harvester:latest
+    image: ghcr.io/pirish/media-harvester:latest
     container_name: audiobooks-harvester
     restart: unless-stopped
     ports:

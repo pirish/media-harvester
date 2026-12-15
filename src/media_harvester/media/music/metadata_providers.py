@@ -35,7 +35,7 @@ from media_harvester.core.plugins.contracts import (
 CANONICAL_VARIOUS_ARTISTS_MBID = "89ad4ac3-39f7-470e-963a-56509c546377"
 DEFAULT_MUSICBRAINZ_BASE_URL = "https://musicbrainz.org/ws/2"
 DEFAULT_COVER_ART_BASE_URL = "https://coverartarchive.org"
-DEFAULT_USER_AGENT = "MediaHarvester/0.1.0 (+https://github.com/media-harvester/media-harvester)"
+DEFAULT_USER_AGENT = "MediaHarvester/0.1.0 (+https://github.com/pirish/media-harvester)"
 
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
