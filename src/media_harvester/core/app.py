@@ -18,6 +18,11 @@ from media_harvester.core.api.router import build_core_api_router
 from media_harvester.core.auth.contracts import AuthorizationService
 from media_harvester.core.auth.providers import build_auth_provider
 from media_harvester.core.auth.service import AuthService
+from media_harvester.core.chatops.adapters import build_enabled_domain_adapters
+from media_harvester.core.chatops.commands import ChatCommandService
+from media_harvester.core.chatops.irc_bot import IrcBotService
+from media_harvester.core.chatops.poller import TelegramPollingService
+from media_harvester.core.chatops.service import ChatOpsManagementService
 from media_harvester.core.config import InstanceConfig, MediaType
 from media_harvester.core.crypto import SecretCipher
 from media_harvester.core.db.base import utcnow
@@ -48,6 +53,7 @@ from media_harvester.core.indexers.service import IndexerOrchestrationService
 from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
+from media_harvester.core.notifications.plugins.chatops import IrcNotificationPlugin
 from media_harvester.core.notifications.service import NotificationService
 from media_harvester.core.observability import MetricsService, build_observability_router
 from media_harvester.core.plugins.builtins import BUILTIN_PLUGINS
@@ -476,8 +482,70 @@ def create_app(
         for check in module.get_health_checks():
             health_service.register(check)
 
+    # Feature 013: Telegram, WhatsApp & IRC ChatOps engine & listeners
+    _domain_service_map: dict[MediaType, Any] = {
+        "movies": movies_service,
+        "audiobooks": audiobooks_service,
+        "tv": tv_service,
+        "music": music_service,
+        "books": books_service,
+    }
+    chatops_domain_adapters = build_enabled_domain_adapters(
+        db=db,
+        enabled_media_types=config.enabled_media_types_tuple,
+        service_lookup=lambda mt: _domain_service_map.get(mt),
+    )
+    chatops_command_service = ChatCommandService(
+        config=config,
+        db=db,
+        event_bus=event_bus,
+        health_service=health_service,
+        download_service=download_service,
+        notification_service=notification_service,
+        task_runner=task_runner,
+        shared_sync_service=shared_sync_service,
+        domain_adapters=chatops_domain_adapters,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    telegram_poller = TelegramPollingService(
+        config=config,
+        db=db,
+        plugin_service=plugin_service,
+        command_service=chatops_command_service,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    irc_bot_service = IrcBotService(
+        config=config,
+        db=db,
+        plugin_service=plugin_service,
+        command_service=chatops_command_service,
+        stream_factory_provider=lambda: getattr(app.state, "irc_stream_factory", None),
+    )
+    chatops_service = ChatOpsManagementService(
+        config=config,
+        db=db,
+        plugin_service=plugin_service,
+        command_service=chatops_command_service,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+        listener_active_check=lambda iid: (
+            telegram_poller.is_instance_active(iid) or irc_bot_service.is_instance_active(iid)
+        ),
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async def _irc_stream_proxy(host: str, port: int, ssl_ctx: Any) -> Any:
+            custom_sf = getattr(app.state, "irc_stream_factory", None)
+            if custom_sf is not None:
+                return await custom_sf(host, port, ssl_ctx)
+            import asyncio as _asyncio
+
+            return await _asyncio.open_connection(host=host, port=port, ssl=ssl_ctx)
+
+        IrcNotificationPlugin.configure_runtime_hooks(
+            session_resolver=irc_bot_service.get_active_client,
+            stream_factory=_irc_stream_proxy,
+        )
         app.state.started_at = time.monotonic()
         await check_and_migrate(
             config,
@@ -830,6 +898,23 @@ def create_app(
                 )
             )
 
+        # Register ChatOps retention cleanup task
+        async def _run_chatops_cleanup() -> None:
+            await chatops_command_service.prune_expired_state()
+
+        await task_runner.register(
+            ScheduledTaskDefinition(
+                task_key="core.chatops_cleanup",
+                display_name="ChatOps State & Audit Retention Cleanup",
+                handler=_run_chatops_cleanup,
+                media_type="core",
+                interval_seconds=3600,
+                singleton=True,
+                enabled=True,
+                max_attempts=1,
+            )
+        )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -848,6 +933,9 @@ def create_app(
             app.state.task_queue_startup_error = None
             await health_service.run_all()
 
+        await telegram_poller.start()
+        await irc_bot_service.start()
+
         logger.info(
             "instance_started",
             instance_id=config.instance_id,
@@ -859,6 +947,8 @@ def create_app(
         try:
             yield
         finally:
+            await irc_bot_service.stop()
+            await telegram_poller.stop()
             await peer_health_service.stop()
             await notification_service.shutdown()
             await task_runner.stop()
@@ -898,6 +988,11 @@ def create_app(
     app.state.shared_sync_service = shared_sync_service
     app.state.peer_health_service = peer_health_service
     app.state.metrics_service = metrics_service
+    app.state.chatops_command_service = chatops_command_service
+    app.state.chatops_service = chatops_service
+    app.state.telegram_poller = telegram_poller
+    app.state.irc_bot_service = irc_bot_service
+    app.state.irc_stream_factory = None
     if movies_service is not None:
         app.state.movies_service = movies_service
     if audiobooks_service is not None:

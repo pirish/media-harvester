@@ -216,6 +216,16 @@ class PluginInstanceService:
                 decrypted[key] = val
         return decrypted
 
+    def decrypt_settings_for_runtime(self, row: PluginInstance) -> dict[str, Any]:
+        """Decrypt stored settings for an enabled plugin instance for internal runtime use."""
+        plugin_cls = self._registry.get_plugin_class(row.plugin_id)
+        secret_fields = (
+            get_secret_field_names(plugin_cls.config_schema)
+            if plugin_cls is not None
+            else frozenset()
+        )
+        return self._decrypt_stored_settings(self._stored_settings_dict(row), secret_fields)
+
     def _encrypt_validated_settings(
         self,
         validated: PluginConfigSchema,

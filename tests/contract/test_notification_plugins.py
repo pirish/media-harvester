@@ -1,4 +1,4 @@
-"""Contract tests for all 12 built-in notification and media server refresh plugins."""
+"""Contract tests for all 15 built-in notification and media server refresh plugins."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from media_harvester.core.notifications.plugins import (
     CustomScriptNotificationPlugin,
     DiscordNotificationPlugin,
     GotifyNotificationPlugin,
+    IrcNotificationPlugin,
     JellyfinEmbyNotificationPlugin,
     KavitaNotificationPlugin,
     KomgaNotificationPlugin,
@@ -33,7 +34,9 @@ from media_harvester.core.notifications.plugins import (
     NtfyNotificationPlugin,
     PlexNotificationPlugin,
     SmtpEmailNotificationPlugin,
+    TelegramNotificationPlugin,
     WebhookNotificationPlugin,
+    WhatsAppNotificationPlugin,
 )
 from media_harvester.core.notifications.plugins.media_servers import (
     AudiobookshelfNotificationConfig,
@@ -103,6 +106,9 @@ def test_all_12_builtin_plugins_registered_and_debounce_defaults_q1_q3() -> None
         "notifications.gotify",
         "notifications.smtp",
         "notifications.custom_script",
+        "notifications.telegram",
+        "notifications.whatsapp",
+        "notifications.irc",
     }
     assert expected == BUILTIN_NOTIFICATION_PLUGIN_IDS
 
@@ -118,6 +124,9 @@ def test_all_12_builtin_plugins_registered_and_debounce_defaults_q1_q3() -> None
         NtfyNotificationPlugin,
         GotifyNotificationPlugin,
         SmtpEmailNotificationPlugin,
+        TelegramNotificationPlugin,
+        WhatsAppNotificationPlugin,
+        IrcNotificationPlugin,
     ):
         assert cls.default_debounce_seconds == 5.0
 

@@ -59,6 +59,9 @@ Every built-in Media Harvester plugin dogfoods the public, typed, versioned **Pl
 | **Ntfy** | `notifications.ntfy` | HTTP(S) Push | Self-hosted or public topics, priorities, emoji tags | [Configuration Guide](notifications/ntfy.md) |
 | **Gotify** | `notifications.gotify` | HTTP(S) Push | Header-based `X-Gotify-Key` auth, 0–10 priorities | [Configuration Guide](notifications/gotify.md) |
 | **SMTP Email** | `notifications.smtp` | SMTP (STARTTLS/SSL) | Actionable failure/health email alerts | [Configuration Guide](notifications/smtp.md) |
+| **Telegram** | `notifications.telegram` | Telegram Bot API | Alerts + zero-port-forwarding polling/webhook slash commands & inline buttons | [Configuration Guide](notifications/telegram.md) |
+| **WhatsApp** | `notifications.whatsapp` | Meta Cloud API / Bridge | Alerts + slash commands via Cloud API or WAHA / Evolution / Generic Bridge | [Configuration Guide](notifications/whatsapp.md) |
+| **IRC** | `notifications.irc` | Direct TCP/TLS IRCv3 | Alerts + persistent TLS/SASL/NickServ bot commands with flood pacing | [Configuration Guide](notifications/irc.md) |
 | **Custom Script** | `notifications.custom_script` | Local Exec (`shell=False`) | Admin-only, boot opt-in (`HARVESTER_ALLOW_CUSTOM_SCRIPTS=true`) | [Configuration Guide](notifications/custom-script.md) |
 
 ---

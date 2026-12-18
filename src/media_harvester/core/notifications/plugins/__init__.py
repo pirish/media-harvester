@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from media_harvester.core.notifications.plugins.chatops import (
+    IrcNotificationPlugin,
+    TelegramNotificationPlugin,
+    WhatsAppNotificationPlugin,
+)
 from media_harvester.core.notifications.plugins.media_servers import (
     AudiobookshelfNotificationPlugin,
     JellyfinEmbyNotificationPlugin,
@@ -24,6 +29,7 @@ __all__ = [
     "CustomScriptNotificationPlugin",
     "DiscordNotificationPlugin",
     "GotifyNotificationPlugin",
+    "IrcNotificationPlugin",
     "JellyfinEmbyNotificationPlugin",
     "KavitaNotificationPlugin",
     "KomgaNotificationPlugin",
@@ -31,5 +37,7 @@ __all__ = [
     "NtfyNotificationPlugin",
     "PlexNotificationPlugin",
     "SmtpEmailNotificationPlugin",
+    "TelegramNotificationPlugin",
     "WebhookNotificationPlugin",
+    "WhatsAppNotificationPlugin",
 ]

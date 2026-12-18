@@ -13,6 +13,7 @@ from media_harvester.core.notifications.plugins import (
     CustomScriptNotificationPlugin,
     DiscordNotificationPlugin,
     GotifyNotificationPlugin,
+    IrcNotificationPlugin,
     JellyfinEmbyNotificationPlugin,
     KavitaNotificationPlugin,
     KomgaNotificationPlugin,
@@ -20,7 +21,9 @@ from media_harvester.core.notifications.plugins import (
     NtfyNotificationPlugin,
     PlexNotificationPlugin,
     SmtpEmailNotificationPlugin,
+    TelegramNotificationPlugin,
     WebhookNotificationPlugin,
+    WhatsAppNotificationPlugin,
 )
 from media_harvester.core.plugins.contracts import BasePlugin
 from media_harvester.core.tasks.redis_queue import RedisTaskQueuePlugin
@@ -42,6 +45,9 @@ BUILTIN_PLUGINS: tuple[type[BasePlugin[Any]], ...] = (
     GotifyNotificationPlugin,
     SmtpEmailNotificationPlugin,
     CustomScriptNotificationPlugin,
+    TelegramNotificationPlugin,
+    WhatsAppNotificationPlugin,
+    IrcNotificationPlugin,
     RedisTaskQueuePlugin,
 )
 
@@ -59,6 +65,9 @@ BUILTIN_NOTIFICATION_PLUGIN_IDS: frozenset[str] = frozenset(
         GotifyNotificationPlugin.metadata.plugin_id,
         SmtpEmailNotificationPlugin.metadata.plugin_id,
         CustomScriptNotificationPlugin.metadata.plugin_id,
+        TelegramNotificationPlugin.metadata.plugin_id,
+        WhatsAppNotificationPlugin.metadata.plugin_id,
+        IrcNotificationPlugin.metadata.plugin_id,
     }
 )
 

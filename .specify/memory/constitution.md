@@ -86,6 +86,14 @@ The backend MUST be written in modern Python (3.12+) with strict static typing (
 
 **Rationale**: Strict typing, async discipline, and contract-verified testing prevent runtime regressions across five distinct media domains and multiple pluggable backends.
 
+### VIII. Documentation required
+
+Documentation is just as important, if not more so, than tests.
+
+- Documtation should be added or updated for each new feature or development
+
+**Rationale**: An application isn't useful if the user does not know how to use.  The more complex the application, the more important the documentation.
+
 ## Technical & Operational Standards
 
 ### Security, Authentication & Privacy

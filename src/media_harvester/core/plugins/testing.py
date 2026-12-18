@@ -77,10 +77,11 @@ async def assert_plugin_contract_compliance(
     assert len(schema.ui_fields) >= 1
 
     # 3. Persistence, validation error formatting, secret masking & partial-update preservation
-    data_dir = tmp_path / f"compliance-{meta.plugin_id}"
+    safe_id = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in meta.plugin_id.lower())
+    data_dir = tmp_path / f"compliance-{safe_id}"
     data_dir.mkdir(parents=True, exist_ok=True)
     cfg = InstanceConfig(
-        instance_id=f"cmp-{meta.plugin_id[:20]}",
+        instance_id=f"cmp-{safe_id[:20]}",
         enabled_media_types=("movies", "audiobooks"),
         data_dir=data_dir,
         database_url=f"sqlite+aiosqlite:///{data_dir / 'harvester.db'}",

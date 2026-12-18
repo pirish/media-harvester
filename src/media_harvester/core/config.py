@@ -214,6 +214,13 @@ class InstanceConfig(BaseSettings):
     metrics_enabled: bool = Field(default=False)
     metrics_public: bool = Field(default=False)
 
+    # Feature 013: Telegram, WhatsApp & IRC Interactive ChatOps
+    chatops_rate_limit_requests: int = Field(default=10, ge=1, le=120)
+    chatops_rate_limit_window_seconds: int = Field(default=60, ge=5, le=3600)
+    chatops_interaction_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    chatops_telegram_poll_timeout_seconds: int = Field(default=25, ge=1, le=50)
+    chatops_audit_retention_days: int = Field(default=30, ge=1, le=365)
+
     @classmethod
     def settings_customise_sources(
         cls,

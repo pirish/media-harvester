@@ -768,3 +768,134 @@ class SharedSyncRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("ix_shared_sync_runs_started_at", "started_at"),)
+
+
+class ChatAuthorizedSender(Base):
+    __tablename__ = "chat_authorized_senders"
+
+    sender_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    external_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    allowed_chat_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    display_label: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    role: Mapped[str] = mapped_column(String(16), default="readonly", nullable=False)
+    allowed_media_types_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("instance_id", "external_user_id", name="uq_chat_sender_instance_user"),
+        Index("ix_chat_senders_instance", "instance_id"),
+        Index("ix_chat_senders_platform", "platform"),
+    )
+
+
+class ChatPendingInteraction(Base):
+    __tablename__ = "chat_pending_interactions"
+
+    interaction_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    chat_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    external_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    action_kind: Mapped[str] = mapped_column(String(32), default="search_add", nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_chat_pending_lookup", "instance_id", "chat_id", "external_user_id"),
+        Index("ix_chat_pending_expires", "expires_at"),
+    )
+
+
+class ChatProcessedUpdate(Base):
+    __tablename__ = "chat_processed_updates"
+
+    receipt_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    external_update_id: Mapped[str] = mapped_column(String(192), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "instance_id", "platform", "external_update_id", name="uq_chat_processed_update"
+        ),
+        Index("ix_chat_processed_at", "processed_at"),
+    )
+
+
+class ChatCommandAuditLog(Base):
+    __tablename__ = "chat_command_audit_logs"
+
+    audit_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    platform: Mapped[str] = mapped_column(String(16), nullable=False)
+    sender_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    chat_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    role: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    command: Mapped[str] = mapped_column(String(64), nullable=False)
+    media_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_chat_audit_instance", "instance_id"),
+        Index("ix_chat_audit_platform", "platform"),
+        Index("ix_chat_audit_status", "status"),
+        Index("ix_chat_audit_created_at", "created_at"),
+    )
+
+
+class ChatPollerState(Base):
+    __tablename__ = "chat_poller_states"
+
+    instance_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("plugin_instances.instance_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    platform: Mapped[str] = mapped_column(String(16), default="telegram", nullable=False)
+    last_update_id: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_poll_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (Index("ix_chat_poller_platform", "platform"),)

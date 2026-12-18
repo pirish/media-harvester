@@ -25,8 +25,9 @@ The built-in **qBittorrent** plugin delegates torrent grabs (`.torrent` files an
 | Field | UI Label | Type | Required / Default | Constraints / Options | Secret | Description |
 | :--- | :--- | :--- | :--- | :--- | :---: | :--- |
 | `base_url` | qBittorrent URL | `string` (URI) | **Required** | Valid `http://` or `https://` URL | No | Base URL of the qBittorrent WebUI (e.g., `http://qbittorrent:8080`). |
-| `username` | Username | `string` | `"admin"` | Max 128 chars | No | qBittorrent WebUI username. |
-| `password` | Password | `string` (`SecretStr`) | **Required** | Write-only | **Yes** | qBittorrent WebUI password. Encrypted at rest, never returned by APIs, and redacted from logs. |
+| `api_key` | API Key (Optional) | `string` (`SecretStr`) | Optional (`null`) | Write-only | **Yes** | Optional qBittorrent v5.2+ WebUI API key (sent via `Authorization: Bearer`). Takes precedence over `username`/`password`; leave blank when unused. |
+| `username` | Username (Optional) | `string` | `""` | Max 128 chars | No | Optional qBittorrent WebUI username. Leave blank when authentication is disabled on local services or when using `api_key`. |
+| `password` | Password (Optional) | `string` (`SecretStr`) | Optional (`null`) | Write-only | **Yes** | Optional qBittorrent WebUI password. Encrypted at rest, never returned by APIs, and redacted from logs. Leave blank when unused or using `api_key`. |
 | `category_movies` | Movies Category | `string` | `"harvester-movies"` | 1–128 chars | No | Category assigned to Movies downloads. |
 | `category_audiobooks` | Audiobooks Category | `string` | `"harvester-audiobooks"` | 1–128 chars | No | Category assigned to Audiobooks downloads. |
 | `category_tv` | TV Category | `string` | `"harvester-tv"` | 1–128 chars | No | Category assigned to TV downloads. |

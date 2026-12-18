@@ -122,6 +122,12 @@ class MetricsService:
             labelnames=("instance_id", "peer_instance_id", "status"),
             registry=self.registry,
         )
+        self.chatops_commands_total = Counter(
+            "harvester_chatops_commands_total",
+            "Total interactive ChatOps commands processed across Telegram, WhatsApp, and IRC.",
+            labelnames=("instance_id", "platform", "command", "status"),
+            registry=self.registry,
+        )
 
     def record_http_request(
         self,
@@ -196,6 +202,16 @@ class MetricsService:
                     instance_id=self._instance_id,
                     status=candidate,
                 ).set(1.0 if candidate == status_val else 0.0)
+        elif evt.event == "chatops.command":
+            platform = str(payload.get("platform") or "unknown")[:16]
+            command = str(payload.get("command") or "unknown")[:32]
+            status_val = str(payload.get("status") or "unknown")[:16]
+            self.chatops_commands_total.labels(
+                instance_id=self._instance_id,
+                platform=platform,
+                command=command,
+                status=status_val,
+            ).inc()
 
     async def refresh_gauges(self) -> None:
         """Refresh point-in-time DB & peer cache gauges prior to Prometheus scrape."""

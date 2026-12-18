@@ -15,6 +15,7 @@
 ## Table of Contents
 
 - [Core Architecture & Design Principles](#core-architecture--design-principles)
+- [Intended Workflows](#intended-workflows)
 - [Composable Media Domains](#composable-media-domains)
 - [Built-in Plugins & Configuration Guides](#built-in-plugins--configuration-guides)
   - [Download Clients](#download-clients)
@@ -41,8 +42,20 @@
 1. **Composable Media Domains (Zero Unused Footprint)** — Enable exactly the media types you want via `HARVESTER_ENABLED_MEDIA_TYPES` (`movies`, `audiobooks`, `tv`, `music`, `books`). Disabled domains mount **zero** API routes, **zero** UI workspaces, **zero** database migrations, and **zero** background tasks.
 2. **Strict Download Delegation** — Media Harvester never embeds a BitTorrent or NNTP transfer client. It discovers, evaluates, and delegates grabs strictly to external Torrent and Usenet clients with isolated per-domain categories and automatic failure blocklisting/fallback.
 3. **Strictly Non-Destructive File Organization** — Active torrent seeds are hardlinked (zero-copy, seeding-safe); completed Usenet downloads are atomically moved. Media headers (MKV/MP4/FLAC/MP3/M4B/EPUB/PDF/CBZ) are inspected strictly **read-only**—Media Harvester never writes `.nfo`/poster sidecars, never mutates embedded audio tags, and never touches downstream media server databases.
-4. **Plugin-First Extensibility** — All 25 built-in integrations (download clients, indexers, metadata providers, media server refreshers, alerting channels, and external task queues) dogfood the same versioned, Pydantic-typed Plugin SDK with dynamic UI form rendering and circuit-breaker fault isolation.
+4. **Plugin-First Extensibility** — All 28 built-in integrations (download clients, indexers, metadata providers, media server refreshers, alerting & interactive ChatOps bots, and external task queues) dogfood the same versioned, Pydantic-typed Plugin SDK with dynamic UI form rendering and circuit-breaker fault isolation.
 5. **Security & Secret Hygiene** — All API keys, passwords, and tokens are stored encrypted at rest (Fernet), marked write-only in schemas/UI, and globally redacted from structured logs, error traces, and Prometheus metrics. `file://` secrets in shared manifests are strictly allowlist-sandboxed.
+
+---
+
+## Intended Workflows
+
+See the full **[Intended Workflows Guide](docs/workflows/README.md)** for end-to-end architecture diagrams, operational invariants, and step-by-step walkthroughs:
+
+- **[1. Initial Setup & Existing Library Onboarding](docs/workflows/initial-setup-and-library-onboarding.md)** — Topology selection, hardlink-safe `/data` storage layout, Remote Path Mappings, Auth/RBAC, plugin setup, and read-only existing-library scanning.
+- **[2. Acquisition, Decision Engine & Non-Destructive Import](docs/workflows/acquisition-and-import-pipeline.md)** — RSS Sync vs. interactive/missing search, Quality Profiles, Custom Formats, Delay Profiles, automatic blocklisting, seeding-safe hardlinks, and Manual Import.
+- **[3. Domain-Specific Workflows](docs/workflows/media-domains.md)** — Tailored workflows for Movies, Audiobooks, TV Series (Standard/Daily/Anime), Music, and Books.
+- **[4. Media Server Hooks, Alerting & Off-Network ChatOps](docs/workflows/notifications-and-chatops.md)** — Targeted read-only server refreshes, 5-second burst coalescing, and interactive Telegram, WhatsApp, and IRC slash/bot commands.
+- **[5. Multi-Instance Fleets, Shared Sync & Scaling](docs/workflows/multi-instance-and-scaling.md)** — Dual-quality stacks (`movies-hd` + `movies-4k`), 5-instance fleets with PostgreSQL schema isolation, `shared-infra.yaml` Config Sync, split `web`/`worker` + Redis, and Prometheus monitoring.
 
 ---
 
@@ -113,6 +126,9 @@ Browse the full categorized index in [`docs/plugins/README.md`](docs/plugins/REA
 | **Ntfy** | `notifications.ntfy` | Ntfy Push Topics | [docs/plugins/notifications/ntfy.md](docs/plugins/notifications/ntfy.md) |
 | **Gotify** | `notifications.gotify` | Gotify Push Server | [docs/plugins/notifications/gotify.md](docs/plugins/notifications/gotify.md) |
 | **SMTP Email** | `notifications.smtp` | SMTP (STARTTLS / SSL / Relay) | [docs/plugins/notifications/smtp.md](docs/plugins/notifications/smtp.md) |
+| **Telegram** | `notifications.telegram` | Bot API Alerts + Slash Commands (Polling/Webhook) | [docs/plugins/notifications/telegram.md](docs/plugins/notifications/telegram.md) |
+| **WhatsApp** | `notifications.whatsapp` | Meta Cloud API & WAHA / Evolution / Generic Bridge | [docs/plugins/notifications/whatsapp.md](docs/plugins/notifications/whatsapp.md) |
+| **IRC** | `notifications.irc` | Direct TLS/SASL/NickServ Alerts & Bot Commands | [docs/plugins/notifications/irc.md](docs/plugins/notifications/irc.md) |
 | **Custom Script** | `notifications.custom_script` | Local Exec (`shell=False`, admin opt-in) | [docs/plugins/notifications/custom-script.md](docs/plugins/notifications/custom-script.md) |
 
 ### Task Queue Backends
