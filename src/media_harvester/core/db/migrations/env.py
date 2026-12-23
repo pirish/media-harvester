@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 from alembic import context
@@ -11,6 +12,7 @@ from media_harvester.core.db import models as _models  # noqa: F401
 from media_harvester.core.db.base import Base
 
 target_metadata = Base.metadata
+_SAFE_SCHEMA_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
 
 
 def _configure_and_run(connection: Connection) -> None:
@@ -22,6 +24,8 @@ def _configure_and_run(connection: Connection) -> None:
         "compare_type": True,
     }
     if db_schema:
+        if not _SAFE_SCHEMA_RE.match(str(db_schema)):
+            raise ValueError(f"Invalid PostgreSQL schema identifier: {db_schema}")
         kwargs["version_table_schema"] = db_schema
         kwargs["include_schemas"] = True
         connection = connection.execution_options(schema_translate_map={None: db_schema})
@@ -29,6 +33,8 @@ def _configure_and_run(connection: Connection) -> None:
 
     context.configure(**kwargs)
     with context.begin_transaction():
+        if db_schema and connection.dialect.name == "postgresql":
+            connection.exec_driver_sql(f'SET LOCAL search_path TO "{db_schema}"')
         context.run_migrations()
 
 

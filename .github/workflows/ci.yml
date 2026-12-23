@@ -16,6 +16,29 @@ jobs:
   backend:
     name: Backend Lint, Typecheck & Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: harvester
+          POSTGRES_PASSWORD: harvester
+          POSTGRES_DB: harvester_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd="pg_isready -U harvester -d harvester_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 56379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,7 +62,10 @@ jobs:
       - name: Mypy strict typecheck
         run: uv run mypy src tests examples
 
-      - name: Pytest suite
+      - name: Pytest suite (SQLite + PostgreSQL + Redis)
+        env:
+          HARVESTER_TEST_POSTGRES_URL: postgresql+asyncpg://harvester:harvester@127.0.0.1:55432/harvester_test
+          HARVESTER_TEST_REDIS_URL: redis://127.0.0.1:56379/15
         run: uv run pytest -q
 
   frontend:

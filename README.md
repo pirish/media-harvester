@@ -300,6 +300,13 @@ uv run ruff check src tests examples scripts
 uv run mypy src tests examples
 uv run pytest -q
 
+# 2b. Optional: run the live PostgreSQL 16 & Redis 7 migration/queue tests (Podman or Docker)
+podman compose -f docker-compose.test.yml up -d
+HARVESTER_TEST_POSTGRES_URL="postgresql+asyncpg://harvester:harvester@127.0.0.1:55432/harvester_test" \
+  HARVESTER_TEST_REDIS_URL="redis://127.0.0.1:56379/15" \
+  uv run pytest -q
+podman compose -f docker-compose.test.yml down -v
+
 # 3. Frontend typecheck, unit tests, and production bundle
 cd frontend
 npm ci
