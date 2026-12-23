@@ -40,6 +40,7 @@ from media_harvester.core.importing.models import (
     ColonReplacementMode,
     FileClassification,
     ImportBlockedError,
+    ImportExecutionMode,
     ImportResultDTO,
     ImportSettingsDTO,
     LibraryRenamePreviewItemDTO,
@@ -47,6 +48,7 @@ from media_harvester.core.importing.models import (
     ManualImportCandidateDTO,
     ManualImportExecuteItemDTO,
     ManualImportRequiredError,
+    MediaCronOptionsDTO,
     MediaHistoryEventDTO,
     MediaHistoryEventType,
     NamingConfigDTO,
@@ -133,6 +135,10 @@ DomainCompletedDownloadImporter = Callable[
 ]
 PostImportListener = Callable[[PostImportPayload], Awaitable[None]]
 PostRenameListener = Callable[[PostRenamePayload], Awaitable[None]]
+MediaCronDelegationHook = Callable[
+    [TrackedDownloadDTO, ImportSettingsDTO],
+    Awaitable[ImportResultDTO | None],
+]
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -154,6 +160,14 @@ def _naming_to_dto(row: NamingConfig) -> NamingConfigDTO:
 def _import_settings_to_dto(row: ImportSettings) -> ImportSettingsDTO:
     raw_exts = json.loads(row.allowed_extensions_json or "[]")
     exts = [str(e) for e in raw_exts] if isinstance(raw_exts, list) else []
+    raw_mc = json.loads(getattr(row, "media_cron_options_json", "{}") or "{}")
+    mc_opts = (
+        MediaCronOptionsDTO.model_validate(raw_mc)
+        if isinstance(raw_mc, dict)
+        else MediaCronOptionsDTO()
+    )
+    raw_mode = getattr(row, "execution_mode", "builtin") or "builtin"
+    exec_mode: ImportExecutionMode = "media_cron" if raw_mode == "media_cron" else "builtin"
     return ImportSettingsDTO(
         media_type=cast(MediaType, row.media_type),
         root_folder=row.root_folder,
@@ -165,6 +179,8 @@ def _import_settings_to_dto(row: ImportSettings) -> ImportSettingsDTO:
         folder_permissions=row.folder_permissions,
         allowed_extensions=exts,
         ignore_samples=row.ignore_samples,
+        execution_mode=exec_mode,
+        media_cron_options=mc_opts,
         updated_at=_ensure_utc(row.updated_at),
     )
 
@@ -282,6 +298,11 @@ class ImportPipelineService:
         self._domain_importers: dict[MediaType, DomainCompletedDownloadImporter] = {}
         self._post_import_listeners: dict[MediaType, list[PostImportListener]] = {}
         self._post_rename_listeners: dict[MediaType, list[PostRenameListener]] = {}
+        self._delegation_hook: MediaCronDelegationHook | None = None
+
+    def set_delegation_hook(self, hook: MediaCronDelegationHook | None) -> None:
+        """Register optional Media-Cron delegation hook (`014`, `FR-004`)."""
+        self._delegation_hook = hook
 
     @property
     def transfer_engine(self) -> SafeFileTransferEngine:
@@ -477,6 +498,8 @@ class ImportPipelineService:
         folder_permissions: str | None = None,
         allowed_extensions: list[str] | None = None,
         ignore_samples: bool | None = None,
+        execution_mode: ImportExecutionMode | None = None,
+        media_cron_options: MediaCronOptionsDTO | None = None,
     ) -> ImportSettingsDTO:
         await self.seed_defaults_for_media_type(session, media_type)
         row = await session.get(ImportSettings, media_type)
@@ -506,6 +529,14 @@ class ImportPipelineService:
             row.allowed_extensions_json = json.dumps(cleaned_exts)
         if ignore_samples is not None:
             row.ignore_samples = ignore_samples
+        if execution_mode is not None:
+            row.execution_mode = execution_mode
+        if media_cron_options is not None:
+            opts = media_cron_options.model_copy()
+            if media_type != "books":
+                opts.ebook_convert_epub = False
+                opts.ebook_inject_opf_udc = False
+            row.media_cron_options_json = opts.model_dump_json()
         row.updated_at = utcnow()
         await session.commit()
         return _import_settings_to_dto(row)
@@ -717,12 +748,141 @@ class ImportPipelineService:
     ) -> None:
         await self._set_download_blocked_status(download_id, status=status, warning=warning)
 
+    async def register_delegated_file(
+        self,
+        *,
+        media_type: MediaType,
+        media_item_id: str | None,
+        title: str,
+        year: int | None,
+        relative_path: str,
+        absolute_path: str,
+        size_bytes: int,
+        quality_id: str,
+        custom_formats: Sequence[str] = (),
+        release_title: str = "",
+        source_path: str = "",
+        source_download_id: str | None = None,
+        download_client_id: str | None = None,
+        transfer_mode: TransferMode = "hardlink",
+        is_upgrade: bool = False,
+        replace_file_ids: Sequence[str] = (),
+        history_details: Mapping[str, Any] | None = None,
+        companion_relative_paths: Sequence[str] = (),
+        domain_metadata: Mapping[str, Any] | None = None,
+    ) -> tuple[TrackedLibraryFileDTO, MediaHistoryEventDTO]:
+        """Register an externally transferred/verified file read-only & notify listeners (`014`)."""
+        now = utcnow()
+        async with self._db.session() as session:
+            for old_id in replace_file_ids:
+                if not old_id:
+                    continue
+                old_row = await session.get(TrackedLibraryFile, old_id)
+                if (
+                    old_row is not None
+                    and old_row.media_type == media_type
+                    and old_row.absolute_path != absolute_path
+                ):
+                    await session.delete(old_row)
+            if replace_file_ids:
+                await session.flush()
+
+            existing_stmt = select(TrackedLibraryFile).where(
+                TrackedLibraryFile.media_type == media_type,
+                TrackedLibraryFile.absolute_path == absolute_path,
+            )
+            row = (await session.execute(existing_stmt)).scalars().first()
+            if row is None:
+                row = TrackedLibraryFile(
+                    media_type=media_type,
+                    media_item_id=media_item_id,
+                    title=title,
+                    year=year,
+                    relative_path=relative_path,
+                    absolute_path=absolute_path,
+                    quality_id=quality_id or "unknown",
+                    custom_formats_json=json.dumps(list(custom_formats)),
+                    release_title=release_title or title,
+                    size_bytes=max(0, size_bytes),
+                    transfer_mode=transfer_mode,
+                    source_download_id=source_download_id,
+                    extra_tokens_json="{}",
+                    imported_at=now,
+                    updated_at=now,
+                )
+                session.add(row)
+                await session.flush()
+            else:
+                row.media_item_id = media_item_id or row.media_item_id
+                row.title = title or row.title
+                row.year = year if year is not None else row.year
+                row.relative_path = relative_path
+                row.quality_id = quality_id or row.quality_id
+                row.custom_formats_json = json.dumps(list(custom_formats))
+                row.release_title = release_title or row.release_title
+                row.size_bytes = max(0, size_bytes)
+                row.transfer_mode = transfer_mode
+                row.source_download_id = source_download_id or row.source_download_id
+                row.updated_at = now
+                await session.flush()
+
+            file_dto = _library_file_to_dto(row)
+            details_map = dict(history_details or {})
+            details_map.setdefault("title", title)
+            if year is not None:
+                details_map.setdefault("year", year)
+            hist_dto = await self.record_history_event(
+                session,
+                media_type=media_type,
+                event_type="upgraded" if is_upgrade else "imported",
+                release_title=release_title or title,
+                media_item_id=media_item_id,
+                file_id=file_dto.file_id,
+                quality_id=quality_id or "unknown",
+                custom_formats=custom_formats,
+                download_client_id=download_client_id,
+                source_path=source_path or None,
+                destination_path=absolute_path,
+                transfer_mode=transfer_mode,
+                details=details_map,
+            )
+            await session.commit()
+
+        payload = PostImportPayload(
+            media_type=media_type,
+            media_item_id=media_item_id,
+            tracked_file=file_dto,
+            source_path=source_path,
+            is_upgrade=is_upgrade,
+            companion_relative_paths=list(companion_relative_paths),
+            domain_metadata=dict(domain_metadata or {}),
+        )
+        for listener in list(self._post_import_listeners.get(media_type, [])):
+            try:
+                await listener(payload)
+            except Exception as exc:
+                logger.warning(
+                    "delegated_post_import_listener_failed",
+                    media_type=media_type,
+                    error=redact_string(str(exc)),
+                )
+        return file_dto, hist_dto
+
     async def handle_completed_download(
         self,
         tracked: TrackedDownloadDTO,
+        *,
+        force_builtin: bool = False,
     ) -> ImportResultDTO:
         """Validate & safely import a completed download handed off from Feature 004."""
         media_type = tracked.media_type
+        if not force_builtin and self._delegation_hook is not None:
+            async with self._db.session() as session:
+                pre_settings = await self.get_import_settings(session, media_type)
+            if pre_settings.execution_mode == "media_cron":
+                delegated_result = await self._delegation_hook(tracked, pre_settings)
+                if delegated_result is not None:
+                    return delegated_result
         domain_importer = self._domain_importers.get(media_type)
         if domain_importer is not None:
             return await domain_importer(tracked)

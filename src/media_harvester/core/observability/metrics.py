@@ -128,6 +128,18 @@ class MetricsService:
             labelnames=("instance_id", "platform", "command", "status"),
             registry=self.registry,
         )
+        self.media_cron_jobs_total = Counter(
+            "media_harvester_media_cron_jobs_total",
+            "Total Media-Cron delegated import job lifecycle transitions.",
+            labelnames=("instance_id", "media_type", "status"),
+            registry=self.registry,
+        )
+        self.media_cron_adhoc_total = Counter(
+            "media_harvester_media_cron_adhoc_total",
+            "Total Media-Cron ad-hoc intake submissions by disposition and outcome.",
+            labelnames=("instance_id", "media_type", "disposition", "status"),
+            registry=self.registry,
+        )
 
     def record_http_request(
         self,
@@ -210,6 +222,29 @@ class MetricsService:
                 instance_id=self._instance_id,
                 platform=platform,
                 command=command,
+                status=status_val,
+            ).inc()
+        elif evt.event in (
+            "media_cron.job_created",
+            "media_cron.job_completed",
+            "media_cron.job_failed",
+            "media_cron.job_fallback",
+        ):
+            media_type = str(payload.get("media_type") or evt.media_type or "core")[:32]
+            status_val = str(payload.get("status") or evt.event.split(".")[-1])[:24]
+            self.media_cron_jobs_total.labels(
+                instance_id=self._instance_id,
+                media_type=media_type,
+                status=status_val,
+            ).inc()
+        elif evt.event == "media_cron.adhoc_intake":
+            media_type = str(payload.get("media_type") or evt.media_type or "core")[:32]
+            disposition = str(payload.get("disposition") or "unknown")[:32]
+            status_val = str(payload.get("status") or "unknown")[:32]
+            self.media_cron_adhoc_total.labels(
+                instance_id=self._instance_id,
+                media_type=media_type,
+                disposition=disposition,
                 status=status_val,
             ).inc()
 

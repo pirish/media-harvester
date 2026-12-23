@@ -248,10 +248,13 @@ class SharedConfigSyncService:
             )
         if (
             spec.plugin_id == "notifications.custom_script"
-            and not self._config.allow_custom_scripts
-        ):
+            or (
+                spec.plugin_id == "notifications.media_cron"
+                and spec.settings.get("transport") == "local_cli"
+            )
+        ) and not self._config.allow_custom_scripts:
             raise ValueError(
-                f"Manifest entry '{spec.sync_id}' references notifications.custom_script "
+                f"Manifest entry '{spec.sync_id}' references local script/CLI execution "
                 "which is disabled on this instance (allow_custom_scripts=false)."
             )
 

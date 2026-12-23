@@ -577,6 +577,7 @@ NotificationTrigger = Literal[
     "on_manual_interaction_required",
     "on_health_issue",
     "on_health_restored",
+    "on_delegated_job_ready",
 ]
 
 ALL_NOTIFICATION_TRIGGERS: tuple[NotificationTrigger, ...] = (
@@ -589,6 +590,7 @@ ALL_NOTIFICATION_TRIGGERS: tuple[NotificationTrigger, ...] = (
     "on_manual_interaction_required",
     "on_health_issue",
     "on_health_restored",
+    "on_delegated_job_ready",
 )
 
 

@@ -221,6 +221,12 @@ class InstanceConfig(BaseSettings):
     chatops_telegram_poll_timeout_seconds: int = Field(default=25, ge=1, le=50)
     chatops_audit_retention_days: int = Field(default=30, ge=1, le=365)
 
+    # Feature 014: Media-Cron Delegated Processing & Ad-Hoc Integration
+    media_cron_worker_stale_seconds: int = Field(default=300, ge=30, le=86400)
+    media_cron_default_lease_seconds: int = Field(default=900, ge=60, le=7200)
+    media_cron_reaper_interval_seconds: int = Field(default=60, ge=15, le=3600)
+    media_cron_job_retention_days: int = Field(default=30, ge=1, le=365)
+
     @classmethod
     def settings_customise_sources(
         cls,

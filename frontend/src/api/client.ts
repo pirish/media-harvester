@@ -661,6 +661,25 @@ export interface NamingPreviewResponse {
   relative_path: string;
 }
 
+export type ImportExecutionMode = "builtin" | "media_cron";
+
+export interface MediaCronOptions {
+  validate_integrity: boolean;
+  purge_junk: boolean;
+  purge_samples: boolean;
+  ebook_convert_epub: boolean;
+  ebook_inject_opf_udc: boolean;
+  relocate_seed_enabled: boolean;
+  relocate_seed_target_path: string | null;
+  relocate_seed_completion_tag: string | null;
+  relocate_seed_completion_category: string | null;
+  relocate_seed_pause: boolean;
+  auto_add_untracked_adhoc: boolean;
+  fallback_to_builtin_after_seconds: number | null;
+  max_attempts: number;
+  lease_seconds: number;
+}
+
 export interface ImportSettings {
   media_type: MediaType;
   root_folder: string;
@@ -672,6 +691,8 @@ export interface ImportSettings {
   folder_permissions: string;
   allowed_extensions: string[];
   ignore_samples: boolean;
+  execution_mode?: ImportExecutionMode;
+  media_cron_options?: MediaCronOptions;
 }
 
 export interface ManualImportCandidate {

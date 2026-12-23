@@ -50,6 +50,15 @@ from media_harvester.core.importing.service import ImportPipelineService
 from media_harvester.core.indexers.quotas import IndexerQuotaService
 from media_harvester.core.indexers.rss import IndexerRssSyncService
 from media_harvester.core.indexers.service import IndexerOrchestrationService
+from media_harvester.core.integrations.media_cron.adapters import (
+    build_enabled_media_cron_adapters,
+)
+from media_harvester.core.integrations.media_cron.health import (
+    MediaCronWorkerHealthCheck,
+)
+from media_harvester.core.integrations.media_cron.service import (
+    MediaCronIntegrationService,
+)
 from media_harvester.core.logging import configure_logging, redact_string
 from media_harvester.core.modules.contracts import MediaModule
 from media_harvester.core.modules.registry import MediaModuleRegistry
@@ -532,6 +541,35 @@ def create_app(
         ),
     )
 
+    # Feature 014: Media-Cron Delegated Processing, Deconfliction & Ad-Hoc Integration
+    media_cron_domain_adapters = build_enabled_media_cron_adapters(
+        db=db,
+        enabled_media_types=config.enabled_media_types_tuple,
+        service_lookup=lambda mt: _domain_service_map.get(mt),
+    )
+    media_cron_service = MediaCronIntegrationService(
+        config=config,
+        db=db,
+        event_bus=event_bus,
+        import_service=import_service,
+        download_service=download_service,
+        plugin_service=plugin_service,
+        domain_adapters=media_cron_domain_adapters,
+        transport_provider=lambda: getattr(app.state, "plugin_http_transport", None),
+    )
+    import_service.set_delegation_hook(media_cron_service.enqueue_delegated_import)
+    health_service.register(MediaCronWorkerHealthCheck(config=config, db=db))
+
+    async def _cancel_delegated_on_download_removed(evt: Any) -> None:
+        if evt.event == "download.removed" and isinstance(evt.payload, dict):
+            dl_id = evt.payload.get("download_id")
+            if dl_id:
+                await media_cron_service.cancel_jobs_for_download(
+                    str(dl_id), reason="Tracked download removed."
+                )
+
+    event_bus.add_listener(_cancel_delegated_on_download_removed)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async def _irc_stream_proxy(host: str, port: int, ssl_ctx: Any) -> Any:
@@ -915,6 +953,23 @@ def create_app(
             )
         )
 
+        # Register Media-Cron lease reaper, opt-in timeout fallback & retention cleanup task
+        async def _run_media_cron_reaper() -> None:
+            await media_cron_service.reap_expired_leases_and_timeouts()
+
+        await task_runner.register(
+            ScheduledTaskDefinition(
+                task_key="core.media_cron_lease_reaper",
+                display_name="Media-Cron Lease Reaper & Retention Cleanup",
+                handler=_run_media_cron_reaper,
+                media_type="core",
+                interval_seconds=config.media_cron_reaper_interval_seconds,
+                singleton=True,
+                enabled=(config.process_role in {"all", "worker"}),
+                max_attempts=1,
+            )
+        )
+
         # Verify task queue readiness & start runner (surfaces clear health error if unreachable)
         try:
             await task_runner.start()
@@ -990,6 +1045,7 @@ def create_app(
     app.state.metrics_service = metrics_service
     app.state.chatops_command_service = chatops_command_service
     app.state.chatops_service = chatops_service
+    app.state.media_cron_service = media_cron_service
     app.state.telegram_poller = telegram_poller
     app.state.irc_bot_service = irc_bot_service
     app.state.irc_stream_factory = None

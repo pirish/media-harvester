@@ -970,6 +970,8 @@ class FoundationalMediaModule:
                     folder_permissions=body.folder_permissions,
                     allowed_extensions=body.allowed_extensions,
                     ignore_samples=body.ignore_samples,
+                    execution_mode=body.execution_mode,
+                    media_cron_options=body.media_cron_options,
                 )
             return ImportSettingsResponse.model_validate(cfg.model_dump())
 

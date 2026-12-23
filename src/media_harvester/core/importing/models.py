@@ -6,9 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from media_harvester.core.config import MediaType
+
+ImportExecutionMode = Literal["builtin", "media_cron"]
 
 ColonReplacementMode = Literal["delete", "dash", "space_dash", "space_dash_space", "smart"]
 FileClassificationKind = Literal[
@@ -74,6 +76,43 @@ class NamingPreviewResultDTO(BaseModel):
     relative_path: str
 
 
+class MediaCronOptionsDTO(BaseModel):
+    """Per-domain Media-Cron delegated execution & ad-hoc options (`014`, `FR-002`)."""
+
+    validate_integrity: bool = True
+    purge_junk: bool = True
+    purge_samples: bool = True
+    ebook_convert_epub: bool = False
+    ebook_inject_opf_udc: bool = False
+    relocate_seed_enabled: bool = False
+    relocate_seed_target_path: str | None = None
+    relocate_seed_completion_tag: str | None = None
+    relocate_seed_completion_category: str | None = None
+    relocate_seed_pause: bool = False
+    auto_add_untracked_adhoc: bool = False
+    fallback_to_builtin_after_seconds: int | None = Field(default=None, ge=300, le=604800)
+    max_attempts: int = Field(default=3, ge=1, le=20)
+    lease_seconds: int = Field(default=900, ge=60, le=7200)
+
+    @model_validator(mode="after")
+    def _validate_relocate_path(self) -> MediaCronOptionsDTO:
+        if self.relocate_seed_enabled:
+            raw = (self.relocate_seed_target_path or "").strip()
+            if not raw:
+                raise ValueError(
+                    "relocate_seed_target_path is required when relocate_seed_enabled=True"
+                )
+            if "\x00" in raw or ".." in Path(raw).parts:
+                raise ValueError("relocate_seed_target_path must not contain traversal or NUL")
+            self.relocate_seed_target_path = raw
+        elif self.relocate_seed_target_path is not None:
+            cleaned = self.relocate_seed_target_path.strip()
+            if cleaned and ("\x00" in cleaned or ".." in Path(cleaned).parts):
+                raise ValueError("relocate_seed_target_path must not contain traversal or NUL")
+            self.relocate_seed_target_path = cleaned or None
+        return self
+
+
 class ImportSettingsDTO(BaseModel):
     """Per-media-type filesystem transfer safety settings (admin-only write per Q5)."""
 
@@ -87,6 +126,8 @@ class ImportSettingsDTO(BaseModel):
     folder_permissions: str = ""
     allowed_extensions: list[str] = Field(default_factory=list)
     ignore_samples: bool = True
+    execution_mode: ImportExecutionMode = "builtin"
+    media_cron_options: MediaCronOptionsDTO = Field(default_factory=MediaCronOptionsDTO)
     updated_at: datetime | None = None
 
 
@@ -137,7 +178,9 @@ class ImportPlanItemDTO(BaseModel):
 class ImportResultDTO(BaseModel):
     """Outcome of an automated or manual import execution."""
 
-    status: Literal["imported", "upgraded", "import_blocked", "manual_import_required"]
+    status: Literal[
+        "imported", "upgraded", "import_blocked", "manual_import_required", "delegated"
+    ]
     imported_files: list[TrackedLibraryFileDTO] = Field(default_factory=list)
     recycle_bin_paths: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)

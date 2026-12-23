@@ -1,4 +1,4 @@
-"""Contract tests for all 15 built-in notification and media server refresh plugins."""
+"""Contract tests for all 16 built-in notification and media server refresh plugins."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from media_harvester.core.notifications.plugins import (
     JellyfinEmbyNotificationPlugin,
     KavitaNotificationPlugin,
     KomgaNotificationPlugin,
+    MediaCronPushNotificationPlugin,
     NavidromeNotificationPlugin,
     NtfyNotificationPlugin,
     PlexNotificationPlugin,
@@ -109,6 +110,7 @@ def test_all_12_builtin_plugins_registered_and_debounce_defaults_q1_q3() -> None
         "notifications.telegram",
         "notifications.whatsapp",
         "notifications.irc",
+        "notifications.media_cron",
     }
     assert expected == BUILTIN_NOTIFICATION_PLUGIN_IDS
 
@@ -132,6 +134,8 @@ def test_all_12_builtin_plugins_registered_and_debounce_defaults_q1_q3() -> None
 
     assert WebhookNotificationPlugin.default_debounce_seconds == 0.0
     assert CustomScriptNotificationPlugin.default_debounce_seconds == 0.0
+    assert MediaCronPushNotificationPlugin.default_debounce_seconds == 0.0
+    assert MediaCronPushNotificationPlugin.requires_admin is True
     assert CustomScriptNotificationPlugin.requires_admin is True
 
 

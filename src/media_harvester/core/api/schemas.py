@@ -20,6 +20,8 @@ from media_harvester.core.health.contracts import HealthSeverity
 from media_harvester.core.importing.models import (
     ColonReplacementMode,
     FileClassificationKind,
+    ImportExecutionMode,
+    MediaCronOptionsDTO,
     MediaHistoryEventType,
     TransferMode,
 )
@@ -800,6 +802,8 @@ class ImportSettingsUpdateRequest(BaseModel):
     folder_permissions: str | None = None
     allowed_extensions: list[str] | None = None
     ignore_samples: bool | None = None
+    execution_mode: ImportExecutionMode | None = None
+    media_cron_options: MediaCronOptionsDTO | None = None
 
 
 class ImportSettingsResponse(BaseModel):
@@ -813,6 +817,8 @@ class ImportSettingsResponse(BaseModel):
     folder_permissions: str
     allowed_extensions: list[str]
     ignore_samples: bool
+    execution_mode: ImportExecutionMode = "builtin"
+    media_cron_options: MediaCronOptionsDTO = Field(default_factory=MediaCronOptionsDTO)
 
 
 class ManualImportScanRequest(BaseModel):

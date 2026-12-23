@@ -2,14 +2,33 @@ import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiClient,
+  type ImportExecutionMode,
   type ImportSettings,
   type LibraryRenamePreviewItem,
   type ManualImportCandidate,
+  type MediaCronOptions,
   type MediaHistoryEvent,
   type MediaType,
   type NamingConfig,
   type NamingPreviewResponse,
 } from "../api/client";
+
+const DEFAULT_MEDIA_CRON_OPTIONS: MediaCronOptions = {
+  validate_integrity: true,
+  purge_junk: true,
+  purge_samples: true,
+  ebook_convert_epub: false,
+  ebook_inject_opf_udc: false,
+  relocate_seed_enabled: false,
+  relocate_seed_target_path: null,
+  relocate_seed_completion_tag: null,
+  relocate_seed_completion_category: null,
+  relocate_seed_pause: false,
+  auto_add_untracked_adhoc: false,
+  fallback_to_builtin_after_seconds: null,
+  max_attempts: 3,
+  lease_seconds: 900,
+};
 
 interface ImportPipelinePanelProps {
   mediaType: MediaType;
@@ -34,6 +53,9 @@ export function ImportPipelinePanel({
   const [rootFolder, setRootFolder] = useState("");
   const [recycleBinPath, setRecycleBinPath] = useState("");
   const [minFreeSpaceMb, setMinFreeSpaceMb] = useState("");
+  const [executionModeOverride, setExecutionModeOverride] =
+    useState<ImportExecutionMode | null>(null);
+  const [mcOptionsOverride, setMcOptionsOverride] = useState<Partial<MediaCronOptions>>({});
 
   // Manual Import state
   const [scanPath, setScanPath] = useState("");
@@ -96,14 +118,25 @@ export function ImportPipelinePanel({
   });
 
   const saveImportSettingsMutation = useMutation({
-    mutationFn: () =>
-      apiClient.updateImportSettings(mediaType, {
+    mutationFn: () => {
+      const currentCfg = importSettingsQuery.data;
+      const effectiveMode: ImportExecutionMode =
+        executionModeOverride ?? currentCfg?.execution_mode ?? "builtin";
+      const mergedMc: MediaCronOptions = {
+        ...DEFAULT_MEDIA_CRON_OPTIONS,
+        ...(currentCfg?.media_cron_options ?? {}),
+        ...mcOptionsOverride,
+      };
+      return apiClient.updateImportSettings(mediaType, {
         ...(rootFolder.trim() ? { root_folder: rootFolder.trim() } : {}),
         ...(recycleBinPath.trim() ? { recycle_bin_path: recycleBinPath.trim() } : {}),
         ...(minFreeSpaceMb.trim()
           ? { min_free_space_mb: Number.parseInt(minFreeSpaceMb, 10) }
           : {}),
-      }),
+        execution_mode: effectiveMode,
+        media_cron_options: mergedMc,
+      });
+    },
     onSuccess: () => {
       setErrorMsg(null);
       setBanner("Import Settings saved.");
@@ -172,6 +205,13 @@ export function ImportPipelinePanel({
 
   const history = Array.isArray(historyQuery.data) ? historyQuery.data : [];
   const cfg = importSettingsQuery.data;
+  const effectiveExecutionMode: ImportExecutionMode =
+    executionModeOverride ?? cfg?.execution_mode ?? "builtin";
+  const effectiveMcOpts: MediaCronOptions = {
+    ...DEFAULT_MEDIA_CRON_OPTIONS,
+    ...(cfg?.media_cron_options ?? {}),
+    ...mcOptionsOverride,
+  };
 
   return (
     <div className="card" data-testid={`import-pipeline-${mediaType}`}>
@@ -214,7 +254,8 @@ export function ImportPipelinePanel({
           Root: <code>{cfg.root_folder || "(unset)"}</code> · Hardlinks:{" "}
           <strong>{cfg.use_hardlinks ? "On" : "Off"}</strong> · Free Space Buffer:{" "}
           <strong>{cfg.min_free_space_mb} MB</strong> · Recycle Bin:{" "}
-          <code>{cfg.recycle_bin_path || "(disabled)"}</code>
+          <code>{cfg.recycle_bin_path || "(disabled)"}</code> · Execution:{" "}
+          <strong>{cfg.execution_mode ?? "builtin"}</strong>
         </p>
       ) : null}
       {isAdmin ? (
@@ -249,7 +290,207 @@ export function ImportPipelinePanel({
                 onChange={(e) => setMinFreeSpaceMb(e.target.value)}
               />
             </label>
+            <label className="form-stack">
+              <span>Import Execution Engine</span>
+              <select
+                className="input"
+                aria-label="Import Execution Engine"
+                value={effectiveExecutionMode}
+                onChange={(e) =>
+                  setExecutionModeOverride(e.target.value as ImportExecutionMode)
+                }
+              >
+                <option value="builtin">Built-in Importer (Standalone)</option>
+                <option value="media_cron">Media-Cron Delegated Processing</option>
+              </select>
+            </label>
           </div>
+          <div style={{ marginTop: "0.35rem" }}>
+            <label>
+              <input
+                type="checkbox"
+                checked={effectiveMcOpts.auto_add_untracked_adhoc}
+                onChange={(e) =>
+                  setMcOptionsOverride((prev) => ({
+                    ...prev,
+                    auto_add_untracked_adhoc: e.target.checked,
+                  }))
+                }
+              />{" "}
+              Auto-Add Untracked Ad-Hoc (Unmonitored)
+            </label>
+          </div>
+          {effectiveExecutionMode === "media_cron" ? (
+            <div
+              data-testid={`media-cron-options-${mediaType}`}
+              style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.5rem" }}
+            >
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={effectiveMcOpts.validate_integrity}
+                    onChange={(e) =>
+                      setMcOptionsOverride((prev) => ({
+                        ...prev,
+                        validate_integrity: e.target.checked,
+                      }))
+                    }
+                  />{" "}
+                  Validate Integrity
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={effectiveMcOpts.purge_junk}
+                    onChange={(e) =>
+                      setMcOptionsOverride((prev) => ({ ...prev, purge_junk: e.target.checked }))
+                    }
+                  />{" "}
+                  Purge Junk
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={effectiveMcOpts.purge_samples}
+                    onChange={(e) =>
+                      setMcOptionsOverride((prev) => ({
+                        ...prev,
+                        purge_samples: e.target.checked,
+                      }))
+                    }
+                  />{" "}
+                  Purge Samples
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={effectiveMcOpts.relocate_seed_enabled}
+                    onChange={(e) =>
+                      setMcOptionsOverride((prev) => ({
+                        ...prev,
+                        relocate_seed_enabled: e.target.checked,
+                      }))
+                    }
+                  />{" "}
+                  Relocate Seeding Torrents After Import
+                </label>
+                {mediaType === "books" ? (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={effectiveMcOpts.ebook_convert_epub}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            ebook_convert_epub: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      Convert E-Books to EPUB
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={effectiveMcOpts.ebook_inject_opf_udc}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            ebook_inject_opf_udc: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      Inject OPF / UDC Metadata
+                    </label>
+                  </>
+                ) : null}
+              </div>
+
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                <label className="form-stack">
+                  <span>Auto-Fallback Timeout (Seconds, optional ≥ 300)</span>
+                  <input
+                    type="number"
+                    min={300}
+                    className="input"
+                    aria-label="Auto-Fallback Timeout Seconds"
+                    placeholder="Disabled (wait for worker)"
+                    value={effectiveMcOpts.fallback_to_builtin_after_seconds ?? ""}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      setMcOptionsOverride((prev) => ({
+                        ...prev,
+                        fallback_to_builtin_after_seconds: raw ? Number.parseInt(raw, 10) : null,
+                      }));
+                    }}
+                  />
+                </label>
+                {effectiveMcOpts.relocate_seed_enabled ? (
+                  <>
+                    <label className="form-stack">
+                      <span>Relocate Seed Target Path</span>
+                      <input
+                        className="input"
+                        aria-label="Relocate Seed Target Path"
+                        placeholder={`/downloads/seeding/${mediaType}`}
+                        value={effectiveMcOpts.relocate_seed_target_path ?? ""}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            relocate_seed_target_path: e.target.value.trim() || null,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="form-stack">
+                      <span>Completion Tag</span>
+                      <input
+                        className="input"
+                        aria-label="Relocate Seed Completion Tag"
+                        placeholder="imported"
+                        value={effectiveMcOpts.relocate_seed_completion_tag ?? ""}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            relocate_seed_completion_tag: e.target.value.trim() || null,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="form-stack">
+                      <span>Completion Category</span>
+                      <input
+                        className="input"
+                        aria-label="Relocate Seed Completion Category"
+                        placeholder={`seeding-${mediaType}`}
+                        value={effectiveMcOpts.relocate_seed_completion_category ?? ""}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            relocate_seed_completion_category: e.target.value.trim() || null,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label style={{ alignSelf: "flex-end", paddingBottom: "0.35rem" }}>
+                      <input
+                        type="checkbox"
+                        checked={effectiveMcOpts.relocate_seed_pause}
+                        onChange={(e) =>
+                          setMcOptionsOverride((prev) => ({
+                            ...prev,
+                            relocate_seed_pause: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      Pause After Relocate
+                    </label>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           <div>
             <button
               type="submit"

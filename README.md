@@ -129,6 +129,7 @@ Browse the full categorized index in [`docs/plugins/README.md`](docs/plugins/REA
 | **Telegram** | `notifications.telegram` | Bot API Alerts + Slash Commands (Polling/Webhook) | [docs/plugins/notifications/telegram.md](docs/plugins/notifications/telegram.md) |
 | **WhatsApp** | `notifications.whatsapp` | Meta Cloud API & WAHA / Evolution / Generic Bridge | [docs/plugins/notifications/whatsapp.md](docs/plugins/notifications/whatsapp.md) |
 | **IRC** | `notifications.irc` | Direct TLS/SASL/NickServ Alerts & Bot Commands | [docs/plugins/notifications/irc.md](docs/plugins/notifications/irc.md) |
+| **Media-Cron Push Trigger** | `notifications.media_cron` | Signed Webhook / Local CLI Wake-Up ([Integration Guide](docs/integrations/media-cron.md)) | [docs/plugins/notifications/media-cron.md](docs/plugins/notifications/media-cron.md) |
 | **Custom Script** | `notifications.custom_script` | Local Exec (`shell=False`, admin opt-in) | [docs/plugins/notifications/custom-script.md](docs/plugins/notifications/custom-script.md) |
 
 ### Task Queue Backends

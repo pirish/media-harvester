@@ -207,18 +207,28 @@ class NotificationService:
         self,
         plugin_cls: type[NotificationPlugin[Any]],
         principal: Principal,
+        settings: dict[str, Any] | None = None,
     ) -> None:
         plugin_id = plugin_cls.metadata.plugin_id
-        requires_admin = bool(getattr(plugin_cls, "requires_admin", False)) or (
-            plugin_id == CUSTOM_SCRIPT_PLUGIN_ID
+        is_media_cron_cli = (
+            plugin_id == "notifications.media_cron"
+            and isinstance(settings, dict)
+            and settings.get("transport") == "local_cli"
+        )
+        requires_admin = (
+            bool(getattr(plugin_cls, "requires_admin", False))
+            or plugin_id == CUSTOM_SCRIPT_PLUGIN_ID
+            or is_media_cron_cli
         )
         if requires_admin and not self._authz.can_access_admin(principal):
             raise NotificationForbiddenError(
                 f"Plugin '{plugin_id}' requires administrator privileges."
             )
-        if plugin_id == CUSTOM_SCRIPT_PLUGIN_ID and not self._config.allow_custom_scripts:
+        if (
+            plugin_id == CUSTOM_SCRIPT_PLUGIN_ID or is_media_cron_cli
+        ) and not self._config.allow_custom_scripts:
             raise NotificationForbiddenError(
-                "Custom Script notifications are disabled on this instance "
+                "Local script/CLI execution notifications are disabled on this instance "
                 "(set HARVESTER_ALLOW_CUSTOM_SCRIPTS=true to enable)."
             )
 
@@ -380,7 +390,7 @@ class NotificationService:
         principal: Principal,
     ) -> NotificationTargetDTO:
         plugin_cls = self._get_notification_plugin_class(payload.plugin_id)
-        self._enforce_plugin_security(plugin_cls, principal)
+        self._enforce_plugin_security(plugin_cls, principal, payload.settings)
         media_types = self._validate_media_types(payload.media_types)
         if not self._plugin_service.rbac.can_mutate_instance(principal, media_types):
             raise NotificationForbiddenError(
@@ -443,7 +453,10 @@ class NotificationService:
             raise NotificationNotFoundError(f"Notification target '{instance_id}' not found.")
 
         plugin_cls = self._get_notification_plugin_class(existing.plugin_id)
-        self._enforce_plugin_security(plugin_cls, principal)
+        effective_settings = (
+            payload.settings if payload.settings is not None else existing.settings
+        )
+        self._enforce_plugin_security(plugin_cls, principal, effective_settings)
         if not self._plugin_service.rbac.can_mutate_instance(principal, existing.media_types):
             raise NotificationForbiddenError("Not permitted to update this notification target.")
 
@@ -529,11 +542,14 @@ class NotificationService:
             raise NotificationNotFoundError(f"Notification target '{instance_id}' not found.")
         if not self._plugin_service.rbac.can_mutate_instance(principal, existing.media_types):
             raise NotificationForbiddenError("Not permitted to delete this notification target.")
+        plugin_cls = self._get_notification_plugin_class(existing.plugin_id)
         if (
             existing.plugin_id == CUSTOM_SCRIPT_PLUGIN_ID
-            and not self._authz.can_access_admin(principal)
-        ):
-            raise NotificationForbiddenError("Admin privileges required to delete custom scripts.")
+            or bool(getattr(plugin_cls, "requires_admin", False))
+        ) and not self._authz.can_access_admin(principal):
+            raise NotificationForbiddenError(
+                f"Admin privileges required to delete '{existing.plugin_id}'."
+            )
         await self._plugin_service.delete_instance(session, instance_id)
 
     async def test_draft(
@@ -544,7 +560,7 @@ class NotificationService:
         principal: Principal,
     ) -> NotificationTestResponse:
         plugin_cls = self._get_notification_plugin_class(payload.plugin_id)
-        self._enforce_plugin_security(plugin_cls, principal)
+        self._enforce_plugin_security(plugin_cls, principal, payload.settings)
 
         draft_media: list[MediaType] | None = None
         if payload.media_types is not None:
@@ -600,7 +616,7 @@ class NotificationService:
         if existing is None or existing.category != "notifications":
             raise NotificationNotFoundError(f"Notification target '{instance_id}' not found.")
         plugin_cls = self._get_notification_plugin_class(existing.plugin_id)
-        self._enforce_plugin_security(plugin_cls, principal)
+        self._enforce_plugin_security(plugin_cls, principal, existing.settings)
         if not self._plugin_service.rbac.can_mutate_instance(principal, existing.media_types):
             raise NotificationForbiddenError("Not permitted to test this notification target.")
         try:

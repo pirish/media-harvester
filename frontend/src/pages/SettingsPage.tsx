@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type BootstrapResponse, type MediaType, type Role } from "../api/client";
 import { ChatOpsPanel } from "../components/ChatOpsPanel";
 import { FleetSyncPanel } from "../components/FleetSyncPanel";
+import { MediaCronIntegrationPanel } from "../components/MediaCronIntegrationPanel";
 import { NotificationsPanel } from "../components/NotificationsPanel";
 import { SecretField } from "../components/SecretField";
 
@@ -270,6 +271,7 @@ export function SettingsPage({ bootstrap }: { bootstrap: BootstrapResponse }) {
       {(!bootstrap.rbac_enabled || bootstrap.principal.role === "admin") && (
         <>
           <ChatOpsPanel enabledMediaTypes={bootstrap.enabled_media_types} />
+          <MediaCronIntegrationPanel />
           <FleetSyncPanel />
         </>
       )}

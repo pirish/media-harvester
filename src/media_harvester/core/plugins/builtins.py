@@ -17,6 +17,7 @@ from media_harvester.core.notifications.plugins import (
     JellyfinEmbyNotificationPlugin,
     KavitaNotificationPlugin,
     KomgaNotificationPlugin,
+    MediaCronPushNotificationPlugin,
     NavidromeNotificationPlugin,
     NtfyNotificationPlugin,
     PlexNotificationPlugin,
@@ -48,6 +49,7 @@ BUILTIN_PLUGINS: tuple[type[BasePlugin[Any]], ...] = (
     TelegramNotificationPlugin,
     WhatsAppNotificationPlugin,
     IrcNotificationPlugin,
+    MediaCronPushNotificationPlugin,
     RedisTaskQueuePlugin,
 )
 
@@ -68,6 +70,7 @@ BUILTIN_NOTIFICATION_PLUGIN_IDS: frozenset[str] = frozenset(
         TelegramNotificationPlugin.metadata.plugin_id,
         WhatsAppNotificationPlugin.metadata.plugin_id,
         IrcNotificationPlugin.metadata.plugin_id,
+        MediaCronPushNotificationPlugin.metadata.plugin_id,
     }
 )
 

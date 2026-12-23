@@ -596,6 +596,8 @@ class ImportSettings(Base):
     folder_permissions: Mapped[str] = mapped_column(String(16), default="", nullable=False)
     allowed_extensions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     ignore_samples: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    execution_mode: Mapped[str] = mapped_column(String(16), default="builtin", nullable=False)
+    media_cron_options_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
     )
@@ -899,3 +901,138 @@ class ChatPollerState(Base):
     )
 
     __table_args__ = (Index("ix_chat_poller_platform", "platform"),)
+
+
+class DelegatedImportJob(Base):
+    __tablename__ = "delegated_import_jobs"
+
+    job_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: f"job_{uuid4().hex[:24]}"
+    )
+    job_type: Mapped[str] = mapped_column(String(32), default="import_download", nullable=False)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    tracked_download_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("tracked_downloads.download_id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    media_item_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    progress_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    result_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quarantine_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_idempotency_key: Mapped[str | None] = mapped_column(String(192), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_delegated_jobs_claim", "status", "media_type", "next_retry_at", "created_at"),
+        Index("ix_delegated_jobs_download", "tracked_download_id"),
+        Index("ix_delegated_jobs_media_item", "media_item_id"),
+        Index("ix_delegated_jobs_worker", "worker_id"),
+        Index("ix_delegated_jobs_lease_exp", "lease_expires_at"),
+        Index("ix_delegated_jobs_idempotency", "last_idempotency_key"),
+    )
+
+
+class RegisteredIntegrationWorker(Base):
+    __tablename__ = "registered_integration_workers"
+
+    worker_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    hostname: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    version: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), default="cron", nullable=False)
+    supported_media_types_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    capabilities_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    active_job_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (Index("ix_integration_workers_last_seen", "last_seen_at"),)
+
+
+class AdHocIntakeSubmission(Base):
+    __tablename__ = "ad_hoc_intake_submissions"
+
+    intake_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: f"int_{uuid4().hex[:24]}"
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(192), nullable=False)
+    worker_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), default="directory", nullable=False)
+    disposition: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    auto_created: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    matched_entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    imported_file_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    files_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    detected_metadata_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    response_message: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_adhoc_intake_idempotency"),
+        Index("ix_adhoc_intake_worker", "worker_id"),
+        Index("ix_adhoc_intake_media_type", "media_type"),
+        Index("ix_adhoc_intake_status", "status"),
+        Index("ix_adhoc_intake_created_at", "created_at"),
+    )
+
+
+class ExternalReviewItem(Base):
+    __tablename__ = "external_review_items"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: f"extrev_{uuid4().hex[:24]}"
+    )
+    review_item_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    worker_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    media_type_guess: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_path: Mapped[str] = mapped_column(Text, nullable=False)
+    review_path: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    detected_hints_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="open", nullable=False)
+    resolution_action: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("review_item_id", name="uq_external_review_item_id"),
+        Index("ix_external_review_worker", "worker_id"),
+        Index("ix_external_review_media_guess", "media_type_guess"),
+        Index("ix_external_review_status", "status"),
+        Index("ix_external_review_created_at", "created_at"),
+    )

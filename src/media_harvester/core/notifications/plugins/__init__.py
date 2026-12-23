@@ -7,6 +7,9 @@ from media_harvester.core.notifications.plugins.chatops import (
     TelegramNotificationPlugin,
     WhatsAppNotificationPlugin,
 )
+from media_harvester.core.notifications.plugins.media_cron import (
+    MediaCronPushNotificationPlugin,
+)
 from media_harvester.core.notifications.plugins.media_servers import (
     AudiobookshelfNotificationPlugin,
     JellyfinEmbyNotificationPlugin,
@@ -33,6 +36,7 @@ __all__ = [
     "JellyfinEmbyNotificationPlugin",
     "KavitaNotificationPlugin",
     "KomgaNotificationPlugin",
+    "MediaCronPushNotificationPlugin",
     "NavidromeNotificationPlugin",
     "NtfyNotificationPlugin",
     "PlexNotificationPlugin",

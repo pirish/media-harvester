@@ -62,6 +62,7 @@ Every built-in Media Harvester plugin dogfoods the public, typed, versioned **Pl
 | **Telegram** | `notifications.telegram` | Telegram Bot API | Alerts + zero-port-forwarding polling/webhook slash commands & inline buttons | [Configuration Guide](notifications/telegram.md) |
 | **WhatsApp** | `notifications.whatsapp` | Meta Cloud API / Bridge | Alerts + slash commands via Cloud API or WAHA / Evolution / Generic Bridge | [Configuration Guide](notifications/whatsapp.md) |
 | **IRC** | `notifications.irc` | Direct TCP/TLS IRCv3 | Alerts + persistent TLS/SASL/NickServ bot commands with flood pacing | [Configuration Guide](notifications/irc.md) |
+| **Media-Cron Push Trigger** | `notifications.media_cron` | Signed Webhook / Local CLI | Lightweight HMAC-SHA256 wake-up signals for delegated Media-Cron workers | [Configuration Guide](notifications/media-cron.md) |
 | **Custom Script** | `notifications.custom_script` | Local Exec (`shell=False`) | Admin-only, boot opt-in (`HARVESTER_ALLOW_CUSTOM_SCRIPTS=true`) | [Configuration Guide](notifications/custom-script.md) |
 
 ---
