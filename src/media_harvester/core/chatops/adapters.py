@@ -497,18 +497,76 @@ class _MusicChatAdapter:
         limit: int = 3,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> list[ChatSearchCandidate]:
-        items = await self._service.search_metadata(query, entity="artist", transport=transport)
-        return [
+        album_items: list[Any] = []
+        artist_items: list[Any] = []
+        try:
+            album_items = list(
+                await self._service.search_metadata(query, entity="album", transport=transport)
+            )
+        except Exception:
+            album_items = []
+        try:
+            artist_items = list(
+                await self._service.search_metadata(query, entity="artist", transport=transport)
+            )
+        except Exception:
+            artist_items = []
+
+        album_candidates = [
             ChatSearchCandidate(
                 media_type="music",
                 external_id=item.musicbrainz_id,
                 title=item.title,
                 year=item.release_year,
-                subtitle=item.disambiguation or item.artist_type or "MusicBrainz",
-                provider_payload={"musicbrainz_artist_id": item.musicbrainz_id},
+                subtitle=(
+                    f"Album • {item.artist_name}"
+                    if getattr(item, "artist_name", None)
+                    else "Album"
+                ),
+                in_library=bool(getattr(item, "already_in_library", False)),
+                provider_payload={
+                    "entity": "album",
+                    "musicbrainz_artist_id": getattr(item, "artist_mbid", None) or "",
+                    "target_release_group_mbid": item.musicbrainz_id,
+                    "artist_name": getattr(item, "artist_name", None) or "",
+                    "existing_artist_id": getattr(item, "existing_artist_id", None),
+                    "existing_album_id": getattr(item, "existing_album_id", None),
+                },
             )
-            for item in items[:limit]
+            for item in album_items
+            if getattr(item, "artist_mbid", None) or getattr(item, "existing_artist_id", None)
         ]
+        artist_candidates = [
+            ChatSearchCandidate(
+                media_type="music",
+                external_id=item.musicbrainz_id,
+                title=item.title,
+                year=item.release_year,
+                subtitle=f"Artist • {item.disambiguation or item.artist_type or 'MusicBrainz'}",
+                in_library=bool(getattr(item, "already_in_library", False)),
+                provider_payload={
+                    "entity": "artist",
+                    "musicbrainz_artist_id": item.musicbrainz_id,
+                    "existing_artist_id": getattr(item, "existing_artist_id", None),
+                },
+            )
+            for item in artist_items
+        ]
+
+        # Interleave artist and album matches so both entity types surface within limit
+        combined: list[ChatSearchCandidate] = []
+        a_idx = 0
+        al_idx = 0
+        while len(combined) < limit and (
+            a_idx < len(artist_candidates) or al_idx < len(album_candidates)
+        ):
+            if al_idx < len(album_candidates):
+                combined.append(album_candidates[al_idx])
+                al_idx += 1
+            if len(combined) < limit and a_idx < len(artist_candidates):
+                combined.append(artist_candidates[a_idx])
+                a_idx += 1
+        return combined
 
     async def add_candidate(
         self,
@@ -517,21 +575,150 @@ class _MusicChatAdapter:
         auto_search: bool = True,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> ChatAddOutcome:
-        from media_harvester.media.music.schemas import MusicArtistCreate
+        from media_harvester.media.music.schemas import MusicAlbumUpdate, MusicArtistCreate
         from media_harvester.media.music.service import MusicConflictError
 
         roots = await self._service.list_root_folders()
         if not roots:
             raise ValueError("No Music root folder configured yet. Add one in Web UI first.")
         default_root = next((r for r in roots if getattr(r, "is_default", False)), roots[0])
-        mbid = str(
-            (candidate.provider_payload or {}).get("musicbrainz_artist_id")
-            or candidate.external_id
+        root_id = str(
+            getattr(default_root, "root_folder_id", None) or getattr(default_root, "id", "")
         )
+        payload = candidate.provider_payload or {}
+        entity = str(payload.get("entity") or "artist")
+
+        if entity == "album":
+            artist_mbid = str(payload.get("musicbrainz_artist_id") or "")
+            album_mbid = str(payload.get("target_release_group_mbid") or candidate.external_id)
+            artist_name = str(payload.get("artist_name") or "")
+            existing_artist_id = payload.get("existing_artist_id")
+
+            detail: Any = None
+            if artist_mbid:
+                req = MusicArtistCreate(
+                    musicbrainz_artist_id=artist_mbid,
+                    root_folder_id=root_id,
+                    monitored=True,
+                    monitor_policy="none",
+                    search_for_missing=False,
+                    target_release_group_mbid=album_mbid,
+                )
+                try:
+                    detail = await self._service.add_artist(req, transport=transport)
+                except MusicConflictError:
+                    detail = None
+
+            if detail is None:
+                # Parent artist already exists in library: resolve artist & monitor target album
+                target_artist_id = str(existing_artist_id or "")
+                if not target_artist_id and artist_mbid:
+                    for art in await self._service.list_artists():
+                        if getattr(art, "musicbrainz_artist_id", None) == artist_mbid:
+                            target_artist_id = str(getattr(art, "id", ""))
+                            break
+                if not target_artist_id:
+                    return ChatAddOutcome(
+                        media_type="music",
+                        title=candidate.title,
+                        already_exists=True,
+                        search_triggered=False,
+                        summary=f"'{candidate.title}' is already in your Music library.",
+                    )
+                detail = await self._service.get_artist_detail(target_artist_id)
+                albums = list(getattr(detail, "albums", []) or [])
+                target_album = next(
+                    (
+                        alb
+                        for alb in albums
+                        if getattr(alb, "musicbrainz_release_group_id", None) == album_mbid
+                    ),
+                    next(
+                        (
+                            alb
+                            for alb in albums
+                            if str(getattr(alb, "title", "")).lower() == candidate.title.lower()
+                        ),
+                        None,
+                    ),
+                )
+                if target_album is None:
+                    return ChatAddOutcome(
+                        media_type="music",
+                        title=candidate.title,
+                        already_exists=True,
+                        search_triggered=False,
+                        summary=(
+                            f"Artist '{detail.name}' is already in your Music library; "
+                            f"album '{candidate.title}' was not found under this artist."
+                        ),
+                    )
+                if getattr(target_album, "monitored", False) and (
+                    getattr(target_album, "status", "") == "available"
+                ):
+                    return ChatAddOutcome(
+                        media_type="music",
+                        title=target_album.title,
+                        already_exists=True,
+                        search_triggered=False,
+                        summary=f"Album '{target_album.title}' is already in your Music library.",
+                    )
+                if not getattr(target_album, "monitored", False):
+                    await self._service.update_album(
+                        target_album.id, MusicAlbumUpdate(monitored=True)
+                    )
+                search_triggered = False
+                if auto_search:
+                    try:
+                        await self._service.auto_search_album(
+                            target_album.id, transport=transport
+                        )
+                        search_triggered = True
+                    except Exception:
+                        search_triggered = False
+                suffix = " and triggered search." if search_triggered else " (monitored)."
+                return ChatAddOutcome(
+                    media_type="music",
+                    title=target_album.title,
+                    already_exists=False,
+                    search_triggered=search_triggered,
+                    summary=f"Monitored album '{target_album.title}' ({detail.name}){suffix}",
+                )
+
+            albums = list(getattr(detail, "albums", []) or [])
+            target_album = next(
+                (
+                    alb
+                    for alb in albums
+                    if getattr(alb, "musicbrainz_release_group_id", None) == album_mbid
+                ),
+                next((alb for alb in albums if getattr(alb, "monitored", False)), None),
+            )
+            search_triggered = False
+            if auto_search and target_album is not None:
+                try:
+                    await self._service.auto_search_album(target_album.id, transport=transport)
+                    search_triggered = True
+                except Exception:
+                    search_triggered = False
+            suffix = " and triggered search." if search_triggered else " (monitored)."
+            display_artist = getattr(detail, "name", "") or artist_name
+            display_album = getattr(target_album, "title", candidate.title)
+            return ChatAddOutcome(
+                media_type="music",
+                title=display_album,
+                already_exists=False,
+                search_triggered=search_triggered,
+                summary=f"Added album '{display_album}' ({display_artist}){suffix}",
+            )
+
+        # Artist granularity: add artist with default all-albums monitoring
+        mbid = str(payload.get("musicbrainz_artist_id") or candidate.external_id)
         req = MusicArtistCreate(
             musicbrainz_artist_id=mbid,
-            root_folder_id=default_root.root_folder_id,
+            root_folder_id=root_id,
             monitored=True,
+            monitor_policy="all",
             search_for_missing=False,
         )
         try:
@@ -546,9 +733,10 @@ class _MusicChatAdapter:
             )
 
         search_triggered = False
-        if auto_search:
+        artist_id = str(getattr(detail, "id", None) or getattr(detail, "artist_id", ""))
+        if auto_search and artist_id:
             try:
-                await self._service.search_artist_missing(detail.artist_id, transport=transport)
+                await self._service.search_artist_missing(artist_id, transport=transport)
                 search_triggered = True
             except Exception:
                 search_triggered = False
@@ -649,16 +837,23 @@ class _BooksChatAdapter:
         if not roots:
             raise ValueError("No Books root folder configured yet. Add one in Web UI first.")
         default_root = next((r for r in roots if getattr(r, "is_default", False)), roots[0])
+        root_id = str(
+            getattr(default_root, "root_folder_id", None) or getattr(default_root, "id", "")
+        )
         payload = candidate.provider_payload or {}
+        book_ext_id = payload.get("book_external_id")
+        book_title = payload.get("book_title") or candidate.title
         req = AddAuthorOrBookRequest(
             provider=payload.get("provider"),
             author_external_id=payload.get("author_external_id"),
-            book_external_id=payload.get("book_external_id"),
+            book_external_id=book_ext_id,
             isbn=payload.get("isbn"),
             author_name=payload.get("author_name"),
-            book_title=payload.get("book_title") or candidate.title,
-            root_folder_id=default_root.root_folder_id,
+            book_title=book_title,
+            root_folder_id=root_id,
             monitored=True,
+            monitor_policy="specific_book",
+            search_on_add=False,
         )
         try:
             detail = await self._service.add_author_or_book(req, transport=transport)
@@ -671,10 +866,29 @@ class _BooksChatAdapter:
                 summary=f"'{candidate.title}' is already in your Books library.",
             )
 
+        # Resolve the specific added book so auto-search targets ONLY that book (FR-007)
+        books_list = list(getattr(detail, "books", []) or [])
+        target_book = next(
+            (
+                b
+                for b in books_list
+                if book_ext_id
+                and book_ext_id in (getattr(b, "external_ids", None) or {}).values()
+            ),
+            next(
+                (
+                    b
+                    for b in books_list
+                    if str(getattr(b, "title", "")).lower() == str(book_title).lower()
+                ),
+                next((b for b in books_list if getattr(b, "monitored", False)), None),
+            ),
+        )
+
         search_triggered = False
-        if auto_search:
+        if auto_search and target_book is not None:
             try:
-                await self._service.search_author(detail.author_id, transport=transport)
+                await self._service.search_book(target_book.id, transport=transport)
                 search_triggered = True
             except Exception:
                 search_triggered = False

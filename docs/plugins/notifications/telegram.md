@@ -105,7 +105,8 @@ curl -X POST http://localhost:8989/api/v1/chatops/senders \
 
 ## Operational Notes & Troubleshooting
 
-- **Group Chat Safety**: Even inside an allowlisted group chat, commands are authorized strictly against the **individual sender's** numeric user ID (`from.id`) and mapped role (`admin`, `curator`, `readonly`). Ordinary non-command group chatter is silently ignored.
+- **Group Chat & Silent Unlisted-Sender Policy**: Even inside an allowlisted group chat, commands and inline button taps are authorized strictly against the **individual sender's** numeric user ID (`from.id`) and mapped role (`admin`, `curator`, `readonly`). Ordinary non-command chatter is ignored, and commands or callbacks from unlisted senders are silently dropped everywhere (both DMs and groups: zero outbound reply, recorded in the audit log); allowlisted users lacking a required role or media-domain permission receive a clear `"Permission denied"` reply.
+- **Domain-Natural `/add` & Scoped `/retry`**: Search results accept explicit `/add <number>` or tappable inline buttons for 10 minutes (bare numbers are ignored). `/add` monitors the selected movie, TV series (default all-seasons policy), selected Music album (or full artist when matched as an artist), or single Book/Audiobook without bulk-monitoring an author's full catalog. Admin `/retry` previews retryable failures with short IDs before executing `/retry queue <id|all>` or `/retry notifications <id|all>`.
 - **Multi-Worker Scale-Out**: In split `web` + multi-`worker` topologies, Telegram long-polling acquires a distributed SQL lease in `chat_poller_states` so only one worker polls `getUpdates` per bot token at a time (preventing Telegram `409 Conflict` errors).
 
 ---

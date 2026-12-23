@@ -1,6 +1,6 @@
 # Data Model: Telegram, WhatsApp & IRC Interactive Notification Plugins (`013-telegram-whatsapp-chatops`)
 
-**Date**: 2026-12-17 | **Migration**: `0008_chatops_messaging` (revises `0007_fleet_federation_and_sync`)
+**Date**: 2026-12-23 (updated from 2026-12-17) | **Migration**: `0008_chatops_messaging` (revises `0007_fleet_federation_and_sync`)
 
 All new relational tables live in the **core** database schema (compatible with both SQLite WAL and PostgreSQL 16+ with `db_schema` isolation) and reference existing `plugin_instances.instance_id` with cascading deletes so removing a Telegram, WhatsApp, or IRC target automatically cleans up its chat state.
 
@@ -27,12 +27,13 @@ Maps individual Telegram user IDs, normalized WhatsApp E.164 phone numbers, or v
 | `updated_at` | `DateTime(tz=True)` | No | `utcnow()` | Last update timestamp. |
 
 - **Unique Constraint**: `uq_chat_sender_instance_user` on `(instance_id, external_user_id)`.
+- **Authorization Rule**: Unlisted senders (no enabled matching row) are **silently dropped** across all chats (DMs, groups, and IRC channels: zero outbound reply, audit log entry written). Allowlisted senders lacking the required role or `allowed_media_types` permission receive a clear `"Permission denied"` reply.
 
 ---
 
 ### 1.2 `chat_pending_interactions` (`ChatPendingInteraction`)
 
-Short-lived conversational state bridging `/search` result listings to subsequent `/add <n>` or Telegram inline keyboard button callbacks.
+Short-lived conversational state bridging `/search` result listings to subsequent explicit `/add <number>` (or `!add <number>` on IRC) or Telegram inline keyboard button callbacks (`FR-003`).
 
 | Column | Type | Nullable | Default / Constraint | Description |
 | :--- | :--- | :---: | :--- | :--- |
@@ -40,26 +41,26 @@ Short-lived conversational state bridging `/search` result listings to subsequen
 | `instance_id` | `String(36)` | No | FK → `plugin_instances.instance_id` (`ON DELETE CASCADE`), indexed | Owning plugin instance. |
 | `platform` | `String(16)` | No | `"telegram"` \| `"whatsapp"` \| `"irc"` | Messaging platform. |
 | `chat_id` | `String(128)` | No | Indexed | Target chat/thread where search occurred. |
-| `external_user_id` | `String(128)` | No | Indexed | Sender who initiated the search (prevents another group member from hijacking a selection). |
+| `external_user_id` | `String(128)` | No | Indexed | Sender who initiated the search (prevents another group/channel member from hijacking a selection). |
 | `action_kind` | `String(32)` | No | `"search_add"` | Interaction type. |
-| `payload_json` | `Text` | No | `"{}"` | Serialized candidate list (index, `media_type`, `external_id`, `title`, `year`, `subtitle`, `provider_payload`). |
-| `expires_at` | `DateTime(tz=True)` | No | `now + 10 min`, indexed | Automatic expiration boundary; expired interactions return a friendly re-search prompt. |
+| `payload_json` | `Text` | No | `"{}"` | Serialized numbered candidate list (`index`, `media_type`, `external_id`, `title`, `year`, `subtitle`, `in_library`, and domain-specific `provider_payload` such as Music `entity: "artist" \| "album"` + `musicbrainz_artist_id` + `target_release_group_mbid`, or Books `book_external_id` + `author_external_id`). |
+| `expires_at` | `DateTime(tz=True)` | No | `now + 10 min`, indexed | Automatic 10-minute expiration boundary; expired interactions return a friendly re-search prompt. |
 | `created_at` | `DateTime(tz=True)` | No | `utcnow()` | Creation timestamp. |
 
-- **Lifecycle**: Creating a new `/search` interaction for `(instance_id, chat_id, external_user_id)` supersedes any prior unconsumed interaction for that user/chat; completing `/add` or `/cancel` deletes the row; expired rows are pruned periodically.
+- **Lifecycle**: Creating a new `/search` interaction for `(instance_id, chat_id, external_user_id)` supersedes any prior unconsumed interaction for that user/chat; completing `/add` or `/cancel` deletes the row; expired rows are pruned periodically. Bare numeric messages (e.g., `"1"`) are never treated as selection confirmations.
 
 ---
 
 ### 1.3 `chat_processed_updates` (`ChatProcessedUpdate`)
 
-Deduplication ledger guaranteeing idempotent execution when Telegram or WhatsApp retries webhook deliveries or polling offsets (`FR-011`, `SC-005`).
+Deduplication ledger guaranteeing idempotent execution when Telegram, WhatsApp, or an IRC bouncer retries webhook deliveries or polling offsets (`FR-011`, `SC-005`).
 
 | Column | Type | Nullable | Default / Constraint | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `receipt_id` | `String(36)` | No | Primary Key (UUID) | Internal key. |
 | `instance_id` | `String(36)` | No | FK → `plugin_instances.instance_id` (`ON DELETE CASCADE`) | Owning plugin instance. |
 | `platform` | `String(16)` | No | `"telegram"` \| `"whatsapp"` \| `"irc"` | Platform name. |
-| `external_update_id` | `String(192)` | No | Required | Telegram `update_id` / `callback_query.id` or WhatsApp `message.id` (`wamid...`). |
+| `external_update_id` | `String(192)` | No | Required | Telegram `update_id` / `callback_query.id`, WhatsApp `message.id` (`wamid...`), or IRCv3 `msgid`. |
 | `processed_at` | `DateTime(tz=True)` | No | `utcnow()`, indexed | Processing timestamp (pruned after retention window, default 7 days). |
 
 - **Unique Constraint**: `uq_chat_processed_update` on `(instance_id, platform, external_update_id)`.
@@ -68,17 +69,17 @@ Deduplication ledger guaranteeing idempotent execution when Telegram or WhatsApp
 
 ### 1.4 `chat_command_audit_logs` (`ChatCommandAuditLog`)
 
-Immutable audit trail for every evaluated slash command (authorized, denied, throttled, or failed) with zero raw secrets (`FR-012`, `SC-004`, `SC-007`).
+Immutable audit trail for every evaluated slash/bot command (authorized, denied, throttled, or failed) with zero raw secrets (`FR-012`, `SC-004`, `SC-007`).
 
 | Column | Type | Nullable | Default / Constraint | Description |
 | :--- | :--- | :---: | :--- | :--- |
 | `audit_id` | `String(36)` | No | Primary Key (UUID) | Unique audit entry ID. |
 | `instance_id` | `String(36)` | No | FK → `plugin_instances.instance_id` (`ON DELETE CASCADE`), indexed | Owning plugin instance. |
 | `platform` | `String(16)` | No | `"telegram"` \| `"whatsapp"` \| `"irc"`, indexed | Platform name. |
-| `sender_ref` | `String(128)` | No | Masked/normalized sender ID | Normalized user ID or masked phone reference (`+1***4567` for unknown callers, label/ID for authorized callers). |
-| `chat_ref` | `String(128)` | No | Chat identifier | DM or group chat identifier. |
+| `sender_ref` | `String(128)` | No | Masked/normalized sender ID | Normalized user ID or masked phone/hostmask reference for unknown callers; label/ID for authorized callers. |
+| `chat_ref` | `String(128)` | No | Chat identifier | DM, group chat, or IRC channel identifier. |
 | `role` | `String(16)` | Yes | `NULL` if unauthorized | Effective role (`admin`, `curator`, `readonly`). |
-| `command` | `String(64)` | No | Slash command token | Normalized command name (e.g., `/queue`, `/search`, `/add`, `/rss`). |
+| `command` | `String(64)` | No | Slash command token | Normalized command name (e.g., `/queue`, `/search`, `/add`, `/rss`, `/retry`). |
 | `media_type` | `String(32)` | Yes | `NULL` | Target media domain if applicable (`movies`, `tv`, `music`, `audiobooks`, `books`). |
 | `status` | `String(16)` | No | Indexed | `"succeeded"` \| `"denied"` \| `"throttled"` \| `"error"` |
 | `summary` | `Text` | No | `""` | Secret-redacted short outcome summary (max 500 chars). |
@@ -96,10 +97,10 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
 | `instance_id` | `String(36)` | No | Primary Key, FK → `plugin_instances.instance_id` (`ON DELETE CASCADE`) | Telegram or IRC plugin instance ID. |
 | `platform` | `String(16)` | No | `"telegram"` \| `"irc"`, indexed | Distinguishes Telegram pollers from persistent IRC bot listeners. |
 | `last_update_id` | `BigInteger` | No | `0` | Highest Telegram `update_id` acknowledged (`offset = last_update_id + 1`; `0` for IRC). |
-| `lease_owner` | `String(128)` | Yes | `NULL` | Worker ID currently holding the polling lease. |
+| `lease_owner` | `String(128)` | Yes | `NULL` | Worker ID currently holding the polling/bot lease. |
 | `lease_expires_at` | `DateTime(tz=True)` | Yes | `NULL` | UTC timestamp when lease expires if not renewed. |
-| `last_poll_at` | `DateTime(tz=True)` | Yes | `NULL` | Last successful poll timestamp. |
-| `last_error` | `Text` | Yes | `NULL` | Secret-redacted last polling error (cleared on success). |
+| `last_poll_at` | `DateTime(tz=True)` | Yes | `NULL` | Last successful poll/activity timestamp. |
+| `last_error` | `Text` | Yes | `NULL` | Secret-redacted last listener error (cleared on success). |
 | `updated_at` | `DateTime(tz=True)` | No | `utcnow()` | Last update timestamp. |
 
 ---
@@ -124,12 +125,15 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
 
 - `provider_mode: Literal["cloud_api", "bridge"] = "cloud_api"`
 - **Cloud API fields** (`visible_when: provider_mode == "cloud_api"`):
-  - `cloud_api_base_url: AnyHttpUrl = "https://graph.facebook.com/v21.0"`
+  - `cloud_api_base_url: str = "https://graph.facebook.com/v21.0"`
   - `phone_number_id: str = ""`
   - `access_token: SecretStr | None = None`
   - `recipient_phone: str = ""`
   - `app_secret: SecretStr | None = None`
   - `webhook_verify_token: SecretStr | None = None`
+  - `notification_template_name: str = ""` *(Optional pre-approved Meta Message Template name used for unsolicited outbound lifecycle notifications outside Meta's 24-hour customer service window; leave blank to send free-form text inside an active 24h session. Interactive command replies always use free-form text.)*
+  - `notification_template_language: str = "en_US"` *(Meta BCP-47 / locale code such as `en_US`, used when `notification_template_name` is set.)*
+  - `notification_template_parameters: list[str] = ["event_header", "summary_text"]` *(Ordered notification placeholders mapped to template body parameters `{{1}}`, `{{2}}`, ... Supported keys: `instance_name`, `media_type`, `trigger`, `title`, `quality`, `message`, `event_header`, `summary_text`, `item_count`.)*
 - **Bridge fields** (`visible_when: provider_mode == "bridge"`):
   - `bridge_preset: Literal["waha", "evolution", "generic"] = "waha"`
   - `bridge_base_url: str = ""` (validated as HTTP(S) URL inside `model_validator` when `provider_mode == "bridge"`, avoiding `DynamicPluginForm` hidden-field `""` coercion errors when `provider_mode == "cloud_api"`)
@@ -142,9 +146,14 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
   - `auto_search_on_add: bool = True` (`visible_when: enable_commands == True`)
   - `include_instance_name: bool = True`
 - **Cross-Field & Empty-String Validators**:
-  - `mode="before"` field validator coerces empty strings (`""`) on optional `SecretStr | None` and `cloud_api_base_url` fields safely when hidden in `DynamicPluginForm`.
-  - When `provider_mode == "cloud_api"`, requires non-empty `phone_number_id`, `access_token`, and `recipient_phone`; when `enable_commands=True`, requires `app_secret` and `webhook_verify_token`.
-  - When `provider_mode == "bridge"`, requires valid HTTP(S) `bridge_base_url` and non-empty `bridge_recipient`; when `enable_commands=True`, requires `bridge_webhook_secret`.
+  - `mode="before"` field validator coerces empty strings (`""`) on optional `SecretStr | None` fields safely when hidden in `DynamicPluginForm`.
+  - When `provider_mode == "cloud_api"`:
+    - Requires valid HTTP(S) `cloud_api_base_url`, non-empty `phone_number_id`, `access_token`, and normalized E.164 `recipient_phone`.
+    - When `notification_template_name` is non-empty, requires non-empty `notification_template_language` and validates every entry in `notification_template_parameters` against the allowed placeholder keys (`instance_name`, `media_type`, `trigger`, `title`, `quality`, `message`, `event_header`, `summary_text`, `item_count`).
+    - When `enable_commands=True`, requires `app_secret` and `webhook_verify_token`.
+  - When `provider_mode == "bridge"`:
+    - Requires valid HTTP(S) `bridge_base_url` and non-empty `bridge_recipient`.
+    - When `enable_commands=True`, requires `bridge_webhook_secret`.
 
 ### 2.3 `IrcConfig` (`notifications.irc`)
 
@@ -161,7 +170,7 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
 - `sasl_password: SecretStr | None = None` (`visible_when: auth_method == "sasl_plain"`, write-only)
 - `nickserv_password: SecretStr | None = None` (`visible_when: auth_method == "nickserv"`, write-only)
 - `default_target: str` (required, e.g., `#media-alerts` or a user nick for outbound notifications)
-- `channels: list[str] = Field(default_factory=list)` (optional extra channels to auto-join; supports `#chan` or `#chan key` / `#chan:key`)
+- `channels: list[str] = Field(default_factory=list)` (optional extra channels to auto-join; supports `#chan` or `#chan:key`)
 - `use_notice_for_notifications: bool = False` (send outbound notifications as `NOTICE` instead of `PRIVMSG` when enabled)
 - `enable_commands: bool = False` (opt-in persistent IRC bot listener, `FR-009`)
 - `command_prefix: str = "!"` (`visible_when: enable_commands == True`, 1–4 chars, default `"!"`)
@@ -172,7 +181,7 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
 - **Cross-Field Model Validator**:
   - Requires `sasl_username` + `sasl_password` when `auth_method == "sasl_plain"`.
   - Requires `nickserv_password` when `auth_method == "nickserv"`.
-  - Strips/rejects CR/LF characters in `server_host`, `nickname`, `username`, `realname`, `default_target`, and `channels` to prevent IRC command injection.
+  - Rejects CR/LF/NUL characters in `server_host`, `nickname`, `username`, `realname`, `default_target`, `command_prefix`, and `channels` to prevent IRC command injection.
 
 ---
 
@@ -182,6 +191,6 @@ Tracks distributed worker lease ownership for outbound-initiated listeners (**Te
 | :--- | :--- | :--- | :--- | :--- |
 | `chatops_rate_limit_requests` | `HARVESTER_CHATOPS_RATE_LIMIT_REQUESTS` | `10` | `1`–`120` | Max inbound commands per sender per window. |
 | `chatops_rate_limit_window_seconds` | `HARVESTER_CHATOPS_RATE_LIMIT_WINDOW_SECONDS` | `60` | `5`–`3600` | Sliding rate-limit window duration in seconds. |
-| `chatops_interaction_ttl_seconds` | `HARVESTER_CHATOPS_INTERACTION_TTL_SECONDS` | `600` | `60`–`3600` | Pending `/search` selection expiry window. |
+| `chatops_interaction_ttl_seconds` | `HARVESTER_CHATOPS_INTERACTION_TTL_SECONDS` | `600` | `60`–`3600` | Pending `/search` selection expiry window (10 minutes). |
 | `chatops_telegram_poll_timeout_seconds` | `HARVESTER_CHATOPS_TELEGRAM_POLL_TIMEOUT_SECONDS` | `25` | `1`–`50` | Telegram `getUpdates` long-poll timeout. |
 | `chatops_audit_retention_days` | `HARVESTER_CHATOPS_AUDIT_RETENTION_DAYS` | `30` | `1`–`365` | Retention window for `chat_command_audit_logs`. |

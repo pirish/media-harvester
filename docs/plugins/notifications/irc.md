@@ -98,6 +98,7 @@ curl -X POST http://localhost:8989/api/v1/chatops/senders \
 
 ## Operational Notes & Troubleshooting
 
+- **Silent Unlisted-Sender Policy & Scoped Commands**: Ordinary channel chatter is ignored, and commands from unallowlisted senders are silently dropped across both channels and private messages (zero outbound reply, recorded in the audit log); allowlisted users lacking a required role or domain permission receive a clear `"Permission denied"` reply. Search selections require explicit `!add <number>` within 10 minutes (domain-natural monitoring granularity), and admin `!retry` lists retryable failures with short IDs before running `!retry queue <id|all>` or `!retry notifications <id|all>`.
 - **CRLF Injection Hardening**: All outbound IRC lines strip `\r`, `\n`, and `\x00` bytes and split cleanly at `<= 400` UTF-8 bytes so crafted release titles can never inject raw IRC commands or get truncated mid-character.
 - **Persistent Connection Reuse**: When `enable_commands=true`, outbound notifications reuse the bot's active TLS connection automatically instead of reconnecting per alert.
 - **Multi-Worker Scale-Out**: Like Telegram polling, `IrcBotService` acquires a distributed SQL lease in `chat_poller_states` so multiple worker replicas never open duplicate bot connections with nick collisions.

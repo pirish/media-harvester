@@ -41,6 +41,61 @@ _IRC_STREAM_FACTORY: IrcStreamFactory | None = None
 _MAX_CHAT_CHARS = 3900
 _HTTP_URL_RE = re.compile(r"^https?://[^\s/$.?#].[^\s]*$", re.IGNORECASE)
 _MDV2_ESCAPE_RE = re.compile(r"([_*\[\]()~`>#+\-=|{}.!\\])")
+_WHITESPACE_RUN_RE = re.compile(r"\s+")
+WHATSAPP_TEMPLATE_PLACEHOLDERS: tuple[str, ...] = (
+    "instance_name",
+    "media_type",
+    "trigger",
+    "title",
+    "quality",
+    "message",
+    "event_header",
+    "summary_text",
+    "item_count",
+)
+_WHATSAPP_TEMPLATE_PLACEHOLDER_SET: frozenset[str] = frozenset(WHATSAPP_TEMPLATE_PLACEHOLDERS)
+
+
+def _sanitize_meta_template_param(value: str) -> str:
+    """Meta Cloud API forbids newlines/tabs/4+ spaces in template text parameters."""
+    cleaned = _WHITESPACE_RUN_RE.sub(" ", value).strip()
+    return (cleaned[:1024] if cleaned else "-")
+
+
+def _build_whatsapp_template_params(
+    event: NotificationEvent,
+    *,
+    instance_name: str,
+    param_keys: list[str],
+) -> list[dict[str, str]]:
+    prefix = f"[{instance_name}] " if instance_name else ""
+    domain = event.media_type.upper()
+    trigger_label = event.trigger.replace("_", " ").title()
+    title = (
+        event.item_summary.title
+        or event.release_summary.release_title
+        or event.message
+        or trigger_label
+    )
+    year = f" ({event.item_summary.year})" if event.item_summary.year else ""
+    quality = event.release_summary.quality_title or ""
+    quality_tag = f" [{quality}]" if quality else ""
+    burst = f" (+{event.coalesced_count - 1} more)" if event.coalesced_count > 1 else ""
+    values: dict[str, str] = {
+        "instance_name": instance_name or "Media Harvester",
+        "media_type": domain,
+        "trigger": trigger_label,
+        "title": f"{title}{year}",
+        "quality": quality or "Unknown",
+        "message": event.message or f"{title}{year}",
+        "event_header": f"{prefix}{domain} • {trigger_label}",
+        "summary_text": f"{title}{year}{quality_tag}{burst}",
+        "item_count": str(max(1, event.coalesced_count)),
+    }
+    return [
+        {"type": "text", "text": _sanitize_meta_template_param(values.get(key, ""))}
+        for key in param_keys
+    ]
 
 
 def _coerce_blank_secret(value: Any) -> Any:
@@ -494,6 +549,50 @@ class WhatsAppConfig(PluginConfigSchema):
             }
         },
     )
+    notification_template_name: str = Field(
+        default="",
+        max_length=512,
+        title="Notification Message Template Name (Optional)",
+        description=(
+            "Pre-approved Meta Message Template name used for outbound lifecycle alerts "
+            "outside Meta's 24-hour customer service window. Leave blank for free-form text."
+        ),
+        json_schema_extra={
+            "x-ui": {
+                "order": 16,
+                "placeholder": "harvester_media_alert",
+                "visible_when": {"field": "provider_mode", "equals": "cloud_api"},
+            }
+        },
+    )
+    notification_template_language: str = Field(
+        default="en_US",
+        max_length=32,
+        title="Notification Template Language",
+        description="Meta template locale code (e.g., en_US) when using a message template.",
+        json_schema_extra={
+            "x-ui": {
+                "order": 17,
+                "placeholder": "en_US",
+                "visible_when": {"field": "provider_mode", "equals": "cloud_api"},
+            }
+        },
+    )
+    notification_template_parameters: list[str] = Field(
+        default_factory=lambda: ["event_header", "summary_text"],
+        title="Notification Template Body Parameters",
+        description=(
+            "Ordered placeholder keys mapped to template body parameters {{1}}, {{2}}, ... "
+            "(valid keys: instance_name, media_type, trigger, title, quality, message, "
+            "event_header, summary_text, item_count)."
+        ),
+        json_schema_extra={
+            "x-ui": {
+                "order": 18,
+                "visible_when": {"field": "provider_mode", "equals": "cloud_api"},
+            }
+        },
+    )
 
     # --- Self-Hosted HTTP Bridge settings (WAHA / Evolution API / Generic) ---
     bridge_preset: Literal["waha", "evolution", "generic"] = Field(
@@ -607,6 +706,22 @@ class WhatsAppConfig(PluginConfigSchema):
             if not self.recipient_phone.strip():
                 raise ValueError("recipient_phone is required in cloud_api mode")
             self.recipient_phone = normalize_whatsapp_phone(self.recipient_phone)
+            if self.notification_template_name.strip():
+                if not self.notification_template_language.strip():
+                    raise ValueError(
+                        "notification_template_language is required when "
+                        "notification_template_name is set"
+                    )
+                invalid_keys = [
+                    k
+                    for k in self.notification_template_parameters
+                    if k not in _WHATSAPP_TEMPLATE_PLACEHOLDER_SET
+                ]
+                if invalid_keys:
+                    raise ValueError(
+                        "Invalid notification_template_parameters key(s): "
+                        + ", ".join(invalid_keys)
+                    )
             if self.enable_commands:
                 if self.app_secret is None or not self.app_secret.get_secret_value().strip():
                     raise ValueError(
@@ -758,6 +873,49 @@ class WhatsAppNotificationPlugin(NotificationPlugin[WhatsAppConfig]):
             )
         return {"ok": True, "mode": f"bridge:{config.bridge_preset}"}
 
+    async def send_cloud_template_message(
+        self,
+        config: WhatsAppConfig,
+        ctx: PluginContext,
+        *,
+        recipient: str,
+        template_name: str,
+        language_code: str,
+        body_parameters: list[dict[str, str]],
+    ) -> dict[str, Any]:
+        assert config.access_token is not None
+        token = config.access_token.get_secret_value().strip()
+        get_secret_registry().register(token)
+        to_digits = normalize_whatsapp_phone(recipient).lstrip("+")
+        base = config.cloud_api_base_url.rstrip("/")
+        url = f"{base}/{config.phone_number_id.strip()}/messages"
+        template_obj: dict[str, Any] = {
+            "name": template_name.strip(),
+            "language": {"code": language_code.strip()},
+        }
+        if body_parameters:
+            template_obj["components"] = [
+                {"type": "body", "parameters": body_parameters}
+            ]
+        resp = await ctx.http_client.post(
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "messaging_product": "whatsapp",
+                "to": to_digits,
+                "type": "template",
+                "template": template_obj,
+            },
+        )
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                redact_string(
+                    f"WhatsApp Cloud API template failed ({resp.status_code}): "
+                    f"{resp.text[:200]}"
+                )
+            )
+        return {"ok": True, "mode": "cloud_api:template"}
+
     async def test_connection(
         self, config: WhatsAppConfig, ctx: PluginContext
     ) -> ConnectionTestResult:
@@ -767,12 +925,35 @@ class WhatsAppNotificationPlugin(NotificationPlugin[WhatsAppConfig]):
                 if config.provider_mode == "cloud_api"
                 else config.bridge_recipient
             )
-            result = await self.send_chat_message(
-                config,
-                ctx,
-                recipient=default_rcpt,
-                text="Media Harvester WhatsApp notification test succeeded.",
-            )
+            if (
+                config.provider_mode == "cloud_api"
+                and config.notification_template_name.strip()
+            ):
+                test_ev = NotificationEvent(
+                    trigger="on_health_restored",
+                    media_type="core",
+                    message="Media Harvester WhatsApp notification test succeeded.",
+                )
+                params = _build_whatsapp_template_params(
+                    test_ev,
+                    instance_name="Media Harvester",
+                    param_keys=config.notification_template_parameters,
+                )
+                result = await self.send_cloud_template_message(
+                    config,
+                    ctx,
+                    recipient=default_rcpt,
+                    template_name=config.notification_template_name,
+                    language_code=config.notification_template_language,
+                    body_parameters=params,
+                )
+            else:
+                result = await self.send_chat_message(
+                    config,
+                    ctx,
+                    recipient=default_rcpt,
+                    text="Media Harvester WhatsApp notification test succeeded.",
+                )
             return ConnectionTestResult(
                 ok=True,
                 message=f"WhatsApp ({result['mode']}) test message delivered.",
@@ -780,6 +961,11 @@ class WhatsAppNotificationPlugin(NotificationPlugin[WhatsAppConfig]):
                     "provider_mode": config.provider_mode,
                     "bridge_preset": (
                         config.bridge_preset if config.provider_mode == "bridge" else None
+                    ),
+                    "template_name": (
+                        config.notification_template_name.strip() or None
+                        if config.provider_mode == "cloud_api"
+                        else None
                     ),
                     "commands_enabled": config.enable_commands,
                 },
@@ -807,12 +993,29 @@ class WhatsAppNotificationPlugin(NotificationPlugin[WhatsAppConfig]):
         inst_name = (
             str(ev.details.get("instance_name") or "") if config.include_instance_name else ""
         )
-        text = _format_notification_text(ev, instance_name=inst_name or None)
         default_rcpt = (
             config.recipient_phone
             if config.provider_mode == "cloud_api"
             else config.bridge_recipient
         )
+        if (
+            config.provider_mode == "cloud_api"
+            and config.notification_template_name.strip()
+        ):
+            params = _build_whatsapp_template_params(
+                ev,
+                instance_name=inst_name,
+                param_keys=config.notification_template_parameters,
+            )
+            return await self.send_cloud_template_message(
+                config,
+                ctx,
+                recipient=default_rcpt,
+                template_name=config.notification_template_name,
+                language_code=config.notification_template_language,
+                body_parameters=params,
+            )
+        text = _format_notification_text(ev, instance_name=inst_name or None)
         return await self.send_chat_message(
             config,
             ctx,

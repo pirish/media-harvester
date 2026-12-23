@@ -35,6 +35,9 @@ The built-in **WhatsApp** plugin delivers outbound lifecycle alerts and supports
 | `recipient_phone` | Default Recipient Phone (E.164) | `string` | `""` | Required in `cloud_api` mode (E.164) | No | Default recipient phone number (e.g., `+15551234567`). |
 | `app_secret` | Meta App Secret (Webhook HMAC) | `string \| null` (`SecretStr`) | `null` | Required when `cloud_api` + `enable_commands` | **Yes** | Used to verify `X-Hub-Signature-256` HMAC-SHA256 on inbound Meta webhooks. |
 | `webhook_verify_token` | Webhook Verify Token | `string \| null` (`SecretStr`) | `null` | Required when `cloud_api` + `enable_commands` | **Yes** | Secret checked on Meta `GET hub.verify_token` webhook registration handshake. |
+| `notification_template_name` | Notification Message Template Name (Optional) | `string` | `""` | Optional (`cloud_api`, max 512 chars) | No | Pre-approved Meta Message Template name used for unsolicited outbound lifecycle alerts outside Meta's 24-hour customer service window. Leave blank for free-form text inside active 24h sessions. |
+| `notification_template_language` | Notification Template Language | `string` | `"en_US"` | Required when `notification_template_name` is set | No | Meta template locale code (e.g., `en_US`) paired with `notification_template_name`. |
+| `notification_template_parameters` | Notification Template Body Parameters | `list[string]` | `["event_header", "summary_text"]` | Allowed keys: `instance_name`, `media_type`, `trigger`, `title`, `quality`, `message`, `event_header`, `summary_text`, `item_count` | No | Ordered notification placeholders mapped to Meta template body parameters `{{1}}`, `{{2}}`, ... |
 | `bridge_preset` | Bridge Preset | `enum` | `"waha"` | `waha`, `evolution`, `generic` | No | Built-in outbound request & inbound webhook payload translator (`bridge` mode). |
 | `bridge_base_url` | Bridge Base URL | `string` | `""` | Required HTTP(S) URL in `bridge` mode | No | Base URL of WAHA (`http://waha:3000`), Evolution API (`http://evolution:8080`), or Generic endpoint. |
 | `bridge_session` | Bridge Session / Instance Name | `string` | `"default"` | — | No | WAHA session name or Evolution API instance name. |
@@ -86,6 +89,9 @@ curl -X POST http://localhost:8989/api/v1/notifications/targets \
       "phone_number_id": "104555123456789",
       "access_token": "EAAG-your-meta-token",
       "recipient_phone": "+15551234567",
+      "notification_template_name": "harvester_media_alert",
+      "notification_template_language": "en_US",
+      "notification_template_parameters": ["event_header", "summary_text"],
       "app_secret": "your-meta-app-secret",
       "webhook_verify_token": "your-verify-token",
       "enable_commands": true
@@ -97,6 +103,8 @@ curl -X POST http://localhost:8989/api/v1/notifications/targets \
 
 ## Operational Notes & Troubleshooting
 
+- **Meta Cloud API 24-Hour Window & Message Templates**: Meta rejects unsolicited free-form text messages if the recipient has not messaged the business number in the past 24 hours. Configure `notification_template_name`, `notification_template_language`, and `notification_template_parameters` so unattended outbound lifecycle alerts send as pre-approved Meta Message Templates, while interactive command replies always use free-form text (inside the active 24-hour window) and Self-Hosted Bridge mode always uses free-form text.
+- **Silent Unlisted-Sender Policy & Scoped Commands**: Commands from senders not on the allowlist are silently dropped across both DMs and groups (zero outbound reply, recorded in the audit log), whereas allowlisted senders lacking a role/domain permission receive a clear `"Permission denied"` reply. Search selections require explicit `/add <number>` within 10 minutes (applying domain-natural monitoring scope — e.g., single book/audiobook or selected album — rather than bulk-monitoring an author/artist catalog), and admin `/retry` previews failures before running `/retry queue <id|all>` or `/retry notifications <id|all>`.
 - **Echo Loop Protection**: In WAHA and Evolution API bridge modes, messages with `fromMe: true` are automatically ignored so the bot never replies to its own messages.
 - **Sender Normalization**: Allowlist entries and incoming WhatsApp JIDs (`15551234567@c.us`, `15551234567@s.whatsapp.net`) are normalized to canonical E.164 (`+15551234567`).
 - **Replay Deduplication**: Duplicate WhatsApp webhook deliveries carrying the same `wamid` / message ID are deduplicated in `chat_processed_updates` so `/add` never executes twice.

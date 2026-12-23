@@ -524,7 +524,8 @@ class ChatOpsManagementService:
 
         reply = await self._command_service.handle_message(inbound)
         transport = self._transport_provider() if self._transport_provider else None
-        if cb_id or (reply.should_reply and reply.text):
+        should_ack_cb = bool(cb_id and (reply.should_reply or reply.callback_toast))
+        if should_ack_cb or (reply.should_reply and reply.text):
             async with create_plugin_http_client(self._config, transport=transport) as http_client:
                 ctx = PluginContext(
                     instance_id=instance_id,
@@ -532,7 +533,7 @@ class ChatOpsManagementService:
                     http_client=http_client,
                     logger=logger.bind(instance_id=instance_id),
                 )
-                if cb_id:
+                if should_ack_cb and cb_id:
                     with contextlib.suppress(Exception):
                         await self._tg_plugin.answer_callback_query(
                             tg_cfg,

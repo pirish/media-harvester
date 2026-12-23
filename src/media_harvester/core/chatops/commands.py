@@ -16,6 +16,7 @@ import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
+from media_harvester.core.auth.contracts import Principal
 from media_harvester.core.chatops.adapters import (
     ChatSearchCandidate,
     DomainChatAdapter,
@@ -67,6 +68,15 @@ _COMMAND_MIN_ROLE: dict[str, Role] = {
 }
 
 _MAX_REPLY_CHARS = 3800
+_RETRYABLE_QUEUE_STATUSES: frozenset[str] = frozenset(
+    {"failed", "import_blocked", "manual_import_required", "completed_pending_import"}
+)
+_CHATOPS_ADMIN_PRINCIPAL = Principal(
+    authenticated=True,
+    username="chatops-admin",
+    auth_source="api_key",
+    role="admin",
+)
 
 
 def _ensure_utc(dt: datetime | None) -> datetime | None:
@@ -356,13 +366,13 @@ class ChatCommandService:
                 command=command,
                 is_group=msg.is_group,
             )
-            # In shared group chats / IRC channels stay silent to avoid spam/probing;
-            # in DMs return a generic zero-disclosure denial.
+            # Silently drop commands and callbacks from unlisted senders everywhere
+            # (DMs, group chats, and IRC channels) with zero outbound reply (FR-006).
             return ChatCommandReply(
                 status="denied",
-                text="" if msg.is_group else "Unauthorized sender.",
-                should_reply=not msg.is_group,
-                callback_toast="Unauthorized" if msg.callback_data else None,
+                text="",
+                should_reply=False,
+                callback_toast=None,
                 command=command,
             )
 
@@ -514,7 +524,7 @@ class ChatCommandService:
         if command == "/sync":
             return await self._cmd_sync(msg)
         if command == "/retry":
-            return await self._cmd_retry(msg)
+            return await self._cmd_retry(msg, args, allowed_domains)
         return ChatCommandReply(
             status="error",
             text=self._format_header(msg, f"Unsupported command: {command}"),
@@ -551,7 +561,7 @@ class ChatCommandService:
                     f"{p}rss — Trigger RSS sync",
                     f"{p}missing [domain] — Trigger missing-items search",
                     f"{p}sync — Run Shared Config Sync",
-                    f"{p}retry — Retry failed notifications/downloads",
+                    f"{p}retry [queue|notifications <id|all>] — Preview or retry failed items",
                 ]
             )
         return ChatCommandReply(
@@ -1104,13 +1114,248 @@ class ChatCommandService:
             command="/sync",
         )
 
-    async def _cmd_retry(self, msg: InboundChatMessage) -> ChatCommandReply:
-        retried_notifs = await self._notification_service.process_due_retries()
+    async def _list_retryable_queue(
+        self, allowed_domains: list[MediaType]
+    ) -> list[Any]:
+        items: list[Any] = []
+        async with self._db.session() as session:
+            for mt in allowed_domains:
+                for entry in await self._download_service.list_queue(session, mt):
+                    if getattr(entry, "status", None) in _RETRYABLE_QUEUE_STATUSES:
+                        items.append(entry)
+        return items
+
+    async def _list_retryable_notifications(self) -> list[Any]:
+        list_fn = getattr(self._notification_service, "list_deliveries", None)
+        if list_fn is None:
+            return []
+        deliveries: list[Any] = []
+        seen: set[str] = set()
+        async with self._db.session() as session:
+            for st in ("failed", "retrying"):
+                rows = await list_fn(
+                    session,
+                    principal=_CHATOPS_ADMIN_PRINCIPAL,
+                    status=st,
+                    limit=20,
+                )
+                for row in rows:
+                    did = str(getattr(row, "delivery_id", ""))
+                    if did and did not in seen:
+                        seen.add(did)
+                        deliveries.append(row)
+        return deliveries
+
+    async def _cmd_retry(
+        self,
+        msg: InboundChatMessage,
+        args: list[str],
+        allowed_domains: list[MediaType],
+    ) -> ChatCommandReply:
+        p = msg.command_prefix if msg.platform == "irc" else "/"
+
+        # Bare /retry -> non-mutating preview of retryable failures with short IDs
+        if not args:
+            q_items = await self._list_retryable_queue(allowed_domains)
+            n_items = await self._list_retryable_notifications()
+            if not q_items and not n_items:
+                return ChatCommandReply(
+                    status="succeeded",
+                    text=self._format_header(
+                        msg, "No retryable failed downloads or failed notifications found."
+                    ),
+                    command="/retry",
+                )
+            lines: list[str] = []
+            if q_items:
+                lines.append(f"Failed/stalled downloads ({len(q_items)}):")
+                for item in q_items[:10]:
+                    short_id = str(item.download_id)[:8]
+                    lines.append(
+                        f"- {short_id} [{item.media_type}] {item.release_title} ({item.status})"
+                    )
+            if n_items:
+                lines.append(f"Failed notifications ({len(n_items)}):")
+                for notif in n_items[:10]:
+                    short_id = str(notif.delivery_id)[:8]
+                    err_snippet = (
+                        f": {str(notif.error_message)[:60]}"
+                        if getattr(notif, "error_message", None)
+                        else ""
+                    )
+                    lines.append(
+                        f"- {short_id} [{notif.trigger}] {notif.target_name}{err_snippet}"
+                    )
+            lines.append(
+                f"Run {p}retry queue <id|all> or {p}retry notifications <id|all>."
+            )
+            return ChatCommandReply(
+                status="succeeded",
+                text=self._format_header(msg, "\n".join(lines)),
+                command="/retry",
+            )
+
+        scope = args[0].strip().lower()
+        if scope in ("queue", "downloads", "download"):
+            if len(args) < 2:
+                return ChatCommandReply(
+                    status="error",
+                    text=self._format_header(msg, f"Usage: {p}retry queue <id|all>"),
+                    command="/retry",
+                )
+            target = args[1].strip()
+            q_items = await self._list_retryable_queue(allowed_domains)
+            if target.lower() == "all":
+                matched = q_items
+            else:
+                tl = target.lower()
+                matched = [
+                    it
+                    for it in q_items
+                    if str(it.download_id).lower() == tl
+                    or str(it.download_id).lower().startswith(tl)
+                ]
+                if len(matched) > 1:
+                    return ChatCommandReply(
+                        status="error",
+                        text=self._format_header(
+                            msg,
+                            f"Ambiguous queue ID prefix '{target}' ({len(matched)} matches). "
+                            "Provide a longer ID.",
+                        ),
+                        command="/retry",
+                    )
+            if not matched:
+                return ChatCommandReply(
+                    status="error",
+                    text=self._format_header(
+                        msg,
+                        "No retryable failed queue items found."
+                        if target.lower() == "all"
+                        else f"No retryable queue item matching '{target}'.",
+                    ),
+                    command="/retry",
+                )
+            transport = self._get_transport()
+            reimported = 0
+            replaced = 0
+            synced_domains: set[MediaType] = set()
+            for item in matched:
+                if item.status == "completed_pending_import":
+                    if item.media_type not in synced_domains:
+                        await self._download_service.sync_queue(
+                            item.media_type, transport=transport
+                        )
+                        synced_domains.add(item.media_type)
+                    reimported += 1
+                else:
+                    await self._download_service.remove_queue_item(
+                        item.media_type,
+                        item.download_id,
+                        remove_from_client=True,
+                        delete_files=False,
+                        blocklist=True,
+                        search_for_replacement=True,
+                        reason="Retried via ChatOps /retry queue",
+                        transport=transport,
+                    )
+                    replaced += 1
+            parts: list[str] = []
+            if replaced:
+                parts.append(
+                    f"blocklisted & queued replacement search for {replaced} item(s)"
+                )
+            if reimported:
+                parts.append(f"re-synced import for {reimported} item(s)")
+            return ChatCommandReply(
+                status="succeeded",
+                text=self._format_header(
+                    msg, f"Queue retry complete: {'; '.join(parts)}."
+                ),
+                command="/retry",
+            )
+
+        if scope in ("notifications", "notification", "notif", "notifs"):
+            if len(args) < 2:
+                return ChatCommandReply(
+                    status="error",
+                    text=self._format_header(
+                        msg, f"Usage: {p}retry notifications <id|all>"
+                    ),
+                    command="/retry",
+                )
+            target = args[1].strip()
+            n_items = await self._list_retryable_notifications()
+            if target.lower() == "all":
+                matched_n = n_items
+            else:
+                tl = target.lower()
+                matched_n = [
+                    it
+                    for it in n_items
+                    if str(it.delivery_id).lower() == tl
+                    or str(it.delivery_id).lower().startswith(tl)
+                ]
+                if len(matched_n) > 1:
+                    return ChatCommandReply(
+                        status="error",
+                        text=self._format_header(
+                            msg,
+                            f"Ambiguous notification ID prefix '{target}' "
+                            f"({len(matched_n)} matches). Provide a longer ID.",
+                        ),
+                        command="/retry",
+                    )
+            if not matched_n:
+                if target.lower() == "all":
+                    due = await self._notification_service.process_due_retries()
+                    if due > 0:
+                        return ChatCommandReply(
+                            status="succeeded",
+                            text=self._format_header(
+                                msg,
+                                f"Notification retry complete: processed {due} due retry(s).",
+                            ),
+                            command="/retry",
+                        )
+                return ChatCommandReply(
+                    status="error",
+                    text=self._format_header(
+                        msg,
+                        "No failed notification deliveries found."
+                        if target.lower() == "all"
+                        else f"No failed notification delivery matching '{target}'.",
+                    ),
+                    command="/retry",
+                )
+            retried = 0
+            retry_fn = getattr(self._notification_service, "retry_delivery", None)
+            if retry_fn is not None:
+                async with self._db.session() as session:
+                    for notif in matched_n:
+                        await retry_fn(
+                            session,
+                            notif.delivery_id,
+                            principal=_CHATOPS_ADMIN_PRINCIPAL,
+                        )
+                        retried += 1
+            else:
+                retried = await self._notification_service.process_due_retries()
+            return ChatCommandReply(
+                status="succeeded",
+                text=self._format_header(
+                    msg,
+                    f"Notification retry complete: re-queued {retried} delivery(ies).",
+                ),
+                command="/retry",
+            )
+
         return ChatCommandReply(
-            status="succeeded",
+            status="error",
             text=self._format_header(
                 msg,
-                f"Retry cycle completed: processed {retried_notifs} due notification retry(s).",
+                f"Usage: {p}retry | {p}retry queue <id|all> | "
+                f"{p}retry notifications <id|all>",
             ),
             command="/retry",
         )

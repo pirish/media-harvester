@@ -206,9 +206,38 @@ async def test_telegram_polling_inline_search_add_and_multiworker_lease_e2e(
         assert len(movies) == 1
         assert movies[0]["title"] == "Dune"
 
+        # Poll 3: Unlisted sender in DM and callback -> zero outbound messages / callbacks, audited
+        sent_before = len(tg_sent)
+        cb_before = len(tg_callbacks_answered)
+        pending_updates.extend(
+            [
+                {
+                    "update_id": 103,
+                    "message": {
+                        "from": {"id": 999888},
+                        "chat": {"id": 999888, "type": "private"},
+                        "text": "/status",
+                    },
+                },
+                {
+                    "update_id": 104,
+                    "callback_query": {
+                        "id": "cbq-unlisted",
+                        "from": {"id": 999888},
+                        "message": {"chat": {"id": 999888, "type": "private"}},
+                        "data": cb_data,
+                    },
+                },
+            ]
+        )
+        assert await poller_a.poll_instance_once(tg_id, timeout_override=1) == 2
+        assert len(tg_sent) == sent_before
+        assert len(tg_callbacks_answered) == cb_before
+
         # Verify audit trail & zero raw token leaks (SC-007)
         audits = (await client.get("/api/v1/chatops/audit")).json()
-        assert len(audits) == 3
+        assert len(audits) == 5
+        assert sum(1 for a in audits if a["status"] == "denied") == 2
         assert "TG-POLL-SECRET" not in json.dumps(audits)
 
 
@@ -331,6 +360,37 @@ async def test_whatsapp_cloud_api_and_bridge_webhooks_hmac_and_dedup_e2e(tmp_pat
         )
         assert r_replay.status_code == 200
         assert len(outbound_wa) == 1  # Zero duplicate replies!
+
+        # Valid HMAC POST from unlisted number -> silently dropped (zero outbound reply, audited)
+        unlisted_payload = json.dumps(
+            {
+                "entry": [
+                    {
+                        "changes": [
+                            {
+                                "value": {
+                                    "messages": [
+                                        {
+                                            "id": "wamid.stranger1",
+                                            "from": "15550009999",
+                                            "type": "text",
+                                            "text": {"body": "/status"},
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        ).encode()
+        r_unlisted = await client.post(
+            f"/api/v1/chatops/webhooks/whatsapp/{cloud_id}",
+            content=unlisted_payload,
+            headers={"X-Hub-Signature-256": _sign_meta("meta-hmac-secret", unlisted_payload)},
+        )
+        assert r_unlisted.status_code == 200
+        assert len(outbound_wa) == 1  # Still only the 1 authorized reply; zero reply to stranger!
 
         # 2. WAHA self-hosted bridge webhook (ignores fromMe=true, handles /queue)
         r_waha = await client.post(

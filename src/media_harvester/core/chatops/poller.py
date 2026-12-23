@@ -280,7 +280,7 @@ class TelegramPollingService:
                         continue
                     reply = await self._command_service.handle_message(inbound)
                     processed += 1
-                    if cb_id:
+                    if cb_id and (reply.should_reply or reply.callback_toast):
                         with contextlib.suppress(Exception):
                             await self._plugin.answer_callback_query(
                                 tg_cfg,

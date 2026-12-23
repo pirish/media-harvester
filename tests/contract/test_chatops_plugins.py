@@ -236,6 +236,51 @@ async def test_whatsapp_cloud_api_and_bridge_presets_contract(tmp_path: Path) ->
             assert len(calls) == 1
             assert expected_path in calls[0][0]
 
+        # 3. Meta Cloud API with optional pre-approved Message Template (FR-004 24h window)
+        calls.clear()
+        tpl_cfg = WhatsAppConfig.model_validate(
+            {
+                "provider_mode": "cloud_api",
+                "phone_number_id": "104555999",
+                "access_token": "EAAG-SECRET-META-TOKEN",
+                "recipient_phone": "+15551234567",
+                "notification_template_name": "harvester_media_alert",
+                "notification_template_language": "en_US",
+                "notification_template_parameters": ["event_header", "summary_text"],
+            }
+        )
+        tpl_res = await plugin.send_event(tpl_cfg, ctx, ev)
+        assert tpl_res == {"ok": True, "mode": "cloud_api:template"}
+        assert len(calls) == 1
+        assert calls[0][2]["type"] == "template"
+        assert calls[0][2]["template"]["name"] == "harvester_media_alert"
+        assert calls[0][2]["template"]["language"] == {"code": "en_US"}
+        params = calls[0][2]["template"]["components"][0]["parameters"]
+        assert len(params) == 2
+        assert "Dune (2021)" in params[1]["text"]
+
+        # Interactive replies in Cloud API mode STILL use free-form text (inside 24h window)
+        calls.clear()
+        reply_res = await plugin.send_chat_message(
+            tpl_cfg, ctx, recipient="+15551234567", text="Queue is empty."
+        )
+        assert reply_res == {"ok": True, "mode": "cloud_api"}
+        assert calls[0][2]["type"] == "text"
+        assert calls[0][2]["text"]["body"] == "Queue is empty."
+
+        # Invalid template parameter key rejected by validator
+        with pytest.raises(ValueError, match="Invalid notification_template_parameters"):
+            WhatsAppConfig.model_validate(
+                {
+                    "provider_mode": "cloud_api",
+                    "phone_number_id": "104555999",
+                    "access_token": "EAAG-TOKEN",
+                    "recipient_phone": "+15551234567",
+                    "notification_template_name": "harvester_media_alert",
+                    "notification_template_parameters": ["not_a_real_key"],
+                }
+            )
+
 
 @pytest.mark.asyncio
 async def test_irc_plugin_contract_sasl_nick_collision_splitting_and_crlf(tmp_path: Path) -> None:
