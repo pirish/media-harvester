@@ -92,7 +92,7 @@ Documentation is just as important, if not more so, than tests.
 
 - Documtation should be added or updated for each new feature or development
 
-**Rationale**: An application isn't useful if the user does not know how to use.  The more complex the application, the more important the documentation.
+**Rationale**: An application isn't useful if the user does not know how to use it.  The more complex the application, the more important the documentation.
 
 ## Technical & Operational Standards
 
