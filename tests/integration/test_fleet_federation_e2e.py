@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import os
 import time
 from datetime import timedelta
@@ -385,6 +386,7 @@ async def test_peer_switcher_isolation_probes_and_metrics_auth_sc005_sc006_q1(
             boot = (await client.get("/api/v1/system/bootstrap", headers=admin_hdrs)).json()
             assert boot["has_peers"] is True
 
+            gc.collect()
             t0 = time.monotonic()
             peers = (await client.get("/api/v1/fleet/peers", headers=admin_hdrs)).json()
             assert (time.monotonic() - t0) * 1000 < 50.0

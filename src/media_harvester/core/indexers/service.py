@@ -27,7 +27,6 @@ from media_harvester.core.indexers.cache import IndexerSearchCache
 from media_harvester.core.indexers.models import (
     BaseIndexerConfig,
     DescriptorValidationError,
-    IndexerQuotaExceededError,
     IndexerSearchWarning,
     IndexerSummaryDTO,
     IndexerSyncStateDTO,
@@ -488,53 +487,73 @@ class IndexerOrchestrationService:
         semaphore = asyncio.Semaphore(self._config.indexer_max_concurrency)
         now = utcnow()
 
+        prepared: list[
+            tuple[
+                ResolvedPluginInstance,
+                list[str],
+                str,
+                list[ReleaseCandidate] | None,
+            ]
+        ] = []
+        quota_batch_reqs: list[tuple[str, int | None]] = []
+        for res in eligible:
+            cfg = res.validated_config
+            eff_cats = (
+                list(effective_query.categories) or cfg.categories_for_media_type(media_type)
+                if isinstance(cfg, BaseIndexerConfig)
+                else list(effective_query.categories)
+            )
+            cache_key = IndexerSearchCache.build_key(
+                instance_id=res.dto.instance_id,
+                media_type=media_type,
+                query=effective_query,
+                effective_categories=eff_cats,
+            )
+            cached_items = (
+                None if effective_query.bypass_cache else self.search_cache.get(cache_key)
+            )
+            prepared.append((res, eff_cats, cache_key, cached_items))
+            if cached_items is None:
+                quota_batch_reqs.append(
+                    (res.dto.instance_id, getattr(cfg, "max_daily_queries", None))
+                )
+
+        quota_errors = await self._quota_service.check_and_consume_queries_batch(
+            quota_batch_reqs, now=now
+        )
+
         async def _query_one(
-            resolved: ResolvedPluginInstance,
+            entry: tuple[
+                ResolvedPluginInstance,
+                list[str],
+                str,
+                list[ReleaseCandidate] | None,
+            ],
         ) -> tuple[list[ReleaseCandidate], IndexerSearchWarning | None, bool, bool]:
+            resolved, eff_cats, cache_key, cached_items = entry
             inst_id = resolved.dto.instance_id
             inst_name = resolved.dto.display_name
             cfg = resolved.validated_config
             plugin = cast(IndexerPlugin[Any], resolved.plugin_cls())
 
-            if isinstance(cfg, BaseIndexerConfig):
-                eff_cats = list(effective_query.categories) or cfg.categories_for_media_type(
-                    media_type
+            if cached_items is not None:
+                enriched = self._decorate_candidates(
+                    cached_items,
+                    resolved=resolved,
+                    media_retention_default=media_retention_default,
+                    now=now,
                 )
-            else:
-                eff_cats = list(effective_query.categories)
+                return enriched, None, True, True
 
-            cache_key = IndexerSearchCache.build_key(
-                instance_id=inst_id,
-                media_type=media_type,
-                query=effective_query,
-                effective_categories=eff_cats,
-            )
-
-            if not effective_query.bypass_cache:
-                cached_items = self.search_cache.get(cache_key)
-                if cached_items is not None:
-                    enriched = self._decorate_candidates(
-                        cached_items,
-                        resolved=resolved,
-                        media_retention_default=media_retention_default,
-                        now=now,
-                    )
-                    return enriched, None, True, True
-
-            max_daily_queries = getattr(cfg, "max_daily_queries", None)
-            try:
-                await self._quota_service.check_and_consume_query(
-                    inst_id,
-                    max_daily_queries=max_daily_queries,
-                )
-            except IndexerQuotaExceededError as exc:
+            quota_exc = quota_errors.get(inst_id)
+            if quota_exc is not None:
                 return (
                     [],
                     IndexerSearchWarning(
                         indexer_id=inst_id,
                         indexer_name=inst_name,
-                        code=exc.code,
-                        message=str(exc),
+                        code=quota_exc.code,
+                        message=str(quota_exc),
                     ),
                     False,
                     False,
@@ -651,7 +670,7 @@ class IndexerOrchestrationService:
             )
             return enriched, None, True, False
 
-        outcomes = await asyncio.gather(*(_query_one(res) for res in eligible))
+        outcomes = await asyncio.gather(*(_query_one(entry) for entry in prepared))
 
         all_candidates: list[ReleaseCandidate] = []
         warnings: list[IndexerSearchWarning] = []

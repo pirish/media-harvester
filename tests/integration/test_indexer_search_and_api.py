@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import shutil
 import time
 from pathlib import Path
@@ -340,6 +341,7 @@ async def test_ten_indexer_concurrent_fanout_overhead_under_150ms_sc002(tmp_path
                 },
             )
 
+        gc.collect()
         t0 = time.monotonic()
         resp = await client.post(
             "/api/v1/movies/search",

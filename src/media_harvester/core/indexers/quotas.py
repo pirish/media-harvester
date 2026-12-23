@@ -183,6 +183,47 @@ class IndexerQuotaService:
                 now=current,
             )
 
+    async def check_and_consume_queries_batch(
+        self,
+        requests: list[tuple[str, int | None]],
+        *,
+        now: datetime | None = None,
+    ) -> dict[str, IndexerQuotaExceededError]:
+        """Batch-check & consume daily queries in one transaction to avoid write contention."""
+        if not requests:
+            return {}
+        current = _ensure_utc(now) or utcnow()
+        errors: dict[str, IndexerQuotaExceededError] = {}
+        async with self._db.session() as session:
+            for instance_id, max_daily_queries in requests:
+                row = await self._get_or_reset_row(session, instance_id, now=current)
+                paused = _ensure_utc(row.paused_until)
+                if paused is not None and current < paused:
+                    errors[instance_id] = IndexerQuotaExceededError(
+                        instance_id,
+                        row.pause_reason
+                        or f"Indexer quota paused until {paused.isoformat()}",
+                        paused_until=paused,
+                    )
+                    continue
+                if max_daily_queries is not None and row.queries_today >= max_daily_queries:
+                    reset_at = _ensure_utc(row.quota_reset_at) or next_utc_midnight(current)
+                    reason = (
+                        f"Daily query limit reached ({row.queries_today}/{max_daily_queries}); "
+                        f"resets at {reset_at.isoformat()}."
+                    )
+                    row.paused_until = reset_at
+                    row.pause_reason = reason
+                    row.updated_at = current
+                    errors[instance_id] = IndexerQuotaExceededError(
+                        instance_id, reason, paused_until=reset_at
+                    )
+                    continue
+                row.queries_today += 1
+                row.updated_at = current
+            await session.commit()
+        return errors
+
     async def check_and_consume_grab(
         self,
         instance_id: str,

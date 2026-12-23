@@ -198,27 +198,26 @@ class PluginExecutionGuard:
         # 1. Check persisted circuit & rate-limit state before invoking plugin
         async with self._db.session() as session:
             row = await session.get(PluginHealthState, instance_id)
-            if row is None:
-                row = PluginHealthState(instance_id=instance_id, updated_at=now)
-                session.add(row)
-                await session.commit()
+            if row is not None:
+                cooldown = _ensure_utc(row.cooldown_until)
+                rate_until = _ensure_utc(row.rate_limited_until)
 
-            cooldown = _ensure_utc(row.cooldown_until)
-            rate_until = _ensure_utc(row.rate_limited_until)
+                if row.circuit_state == "open":
+                    if cooldown is not None and now < cooldown:
+                        raise PluginCircuitOpenError(instance_id, cooldown)
+                    row.circuit_state = "half_open"
+                    row.updated_at = now
+                    await session.commit()
 
-            if row.circuit_state == "open":
-                if cooldown is not None and now < cooldown:
-                    raise PluginCircuitOpenError(instance_id, cooldown)
-                row.circuit_state = "half_open"
-                row.updated_at = now
-                await session.commit()
-
-            if rate_until is not None and now < rate_until:
-                remaining = max(1.0, (rate_until - now).total_seconds())
-                raise PluginRateLimitError(
-                    retry_after_seconds=remaining,
-                    message=f"Plugin instance '{instance_id}' is rate-limited for {remaining:.0f}s",
-                )
+                if rate_until is not None and now < rate_until:
+                    remaining = max(1.0, (rate_until - now).total_seconds())
+                    raise PluginRateLimitError(
+                        retry_after_seconds=remaining,
+                        message=(
+                            f"Plugin instance '{instance_id}' is rate-limited for "
+                            f"{remaining:.0f}s"
+                        ),
+                    )
 
         # 2. Enforce optional local token-bucket rate limiter
         self._check_token_bucket(instance_id, rl_reqs, rl_period)

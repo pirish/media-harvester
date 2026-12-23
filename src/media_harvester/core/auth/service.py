@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import secrets
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import cast
 
 from argon2 import PasswordHasher
@@ -408,13 +408,18 @@ class AuthService:
         ).scalar_one_or_none()
         if key is None:
             return None
-        key.last_used_at = utcnow()
         bindings = (
             (await session.execute(select(RoleBinding).where(RoleBinding.api_key_id == key.key_id)))
             .scalars()
             .all()
         )
-        await session.commit()
+        now = utcnow()
+        last_used = key.last_used_at
+        if last_used is not None and last_used.tzinfo is None:
+            last_used = last_used.replace(tzinfo=UTC)
+        if last_used is None or (now - last_used).total_seconds() >= 60.0:
+            key.last_used_at = now
+            await session.commit()
         role, allowed = self._resolve_bindings(bindings)
         return Principal(
             authenticated=True,
